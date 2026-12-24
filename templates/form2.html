@@ -1,0 +1,81 @@
+{% extends 'base.html' %}
+{% block title %}상세 정보 입력{% endblock %}
+
+{% block content %}
+<form method="post">
+    <h2>상세 자산 및 지출 (만원 단위)</h2>
+
+    <!-- ✅ (업그레이드) 부동산 및 연금 입력 필드 추가 -->
+    <div class="form-section">
+        <h3>부동산 및 개인/퇴직연금</h3>
+        <label>부동산 총액 (아파트, 주택 등):</label>
+        <input type="number" name="real_estate_value" value="{{ assets.real_estate_value or 0 }}" required>
+        <label>개인연금/퇴직연금(IRP) 총 납입액:</label>
+        <input type="number" name="private_pension_value" value="{{ assets.private_pension_value or 0 }}" required>
+    </div>
+
+    <div class="form-section">
+        <h3>금융 자산</h3>
+        <label>예금/적금 총액:</label>
+        <input type="number" name="savings_amount" value="{{ assets.savings_amount or 0 }}" required>
+    </div>
+    
+    <div class="dynamic-list" id="stock-list">
+        <h3>보유 주식 <button type="button" class="add-btn" onclick="addItem('stock')">+</button></h3>
+    </div>
+
+    <div class="form-section">
+        <h3>월 고정 및 변동 지출</h3>
+        <label>월 고정 지출 (공과금, 통신비 등):</label>
+        <input type="number" name="fixed_expense" value="{{ assets.fixed_expense or 0 }}" required>
+        <div class="grid-inputs">
+            {% for category in expense_categories %}
+            <div class="input-item">
+                <label for="expense_{{ category.name }}">{{ category.value }}:</label>
+                <input type="number" id="expense_{{ category.name }}" name="expense_{{ category.name }}" value="{{ saved_expenses.get(category.name, 0) }}" required>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div class="dynamic-list" id="loan-list">
+        <h3>보유 대출 <button type="button" class="add-btn" onclick="addItem('loan')">+</button></h3>
+    </div>
+
+    <button type="submit" class="btn-primary">정보 저장 및 분석</button>
+</form>
+
+<script>
+function addItem(type, values = []) {
+    const list = document.getElementById(`${type}-list`);
+    const item = document.createElement('div');
+    item.className = 'list-item';
+    let inputs = '';
+    if (type === 'stock') {
+        inputs = `<input type="text" name="stock_item_name" placeholder="종목명" required>
+                  <input type="number" name="stock_quantity" placeholder="수량" required>
+                  <input type="number" name="stock_avg_price" placeholder="평균 매수가" required>`;
+    } else if (type === 'loan') {
+         inputs = `<input type="text" name="loan_name" placeholder="대출명" required>
+                   <input type="number" name="loan_principal" placeholder="대출 원금" required>
+                   <input type="number" name="loan_rate" placeholder="이자율(%)" step="0.01" required>`;
+    }
+    item.innerHTML = `${inputs}<button type="button" class="remove-btn" onclick="this.parentElement.remove()">-</button>`;
+    item.querySelectorAll('input').forEach((input, i) => { if (values[i] !== undefined) input.value = values[i]; });
+    list.appendChild(item);
+}
+
+// 저장된 주식과 대출을 다시 채운다. 채우지 않으면 저장할 때 지워진다.
+{% for s in assets.stocks %}addItem('stock', {{ [s.item_name, s.quantity, s.average_purchase_price] | tojson }});
+{% endfor %}
+{% for l in assets.loans %}addItem('loan', {{ [l.loan_name, l.principal_amount, l.interest_rate] | tojson }});
+{% endfor %}
+</script>
+<style>
+    .form-section { margin-bottom: 2rem; }
+    .grid-inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; margin-top:1rem;}
+    .dynamic-list .list-item { display: flex; gap: 10px; margin-bottom: 10px; align-items: center; }
+    .add-btn { background-color: #198754; border-color: #198754; color: white; }
+    .remove-btn { background-color: #dc3545; border-color: #dc3545; color: white; }
+</style>
+{% endblock %}

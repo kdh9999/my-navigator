@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>MY-Navigator - AI 어드바이저</title>
+    <style>
+        body { font-family: sans-serif; margin: 0; display: flex; flex-direction: column; height: 100vh; }
+        .chat-header {
+            background-color: #007bff;
+            color: white;
+            padding: 15px;
+            text-align: center;
+            display: flex; /* ✅ flexbox 레이아웃 적용 */
+            justify-content: space-between; /* ✅ 요소들을 양쪽 끝으로 정렬 */
+            align-items: center; /* ✅ 세로 중앙 정렬 */
+            position: relative; /* ✅ h2 중앙 정렬을 위한 기준 */
+        }
+        .chat-header h2 {
+            margin: 0;
+            position: absolute; /* ✅ 절대 위치로 중앙 배치 */
+            left: 50%;
+            transform: translateX(-50%);
+        }
+        .header-button { /* ✅ 헤더 버튼 스타일 */
+            background-color: #17a2b8;
+            color: white;
+            padding: 8px 12px;
+            text-decoration: none;
+            border-radius: 5px;
+            font-size: 0.9em;
+            z-index: 10; /* h2 요소 위에 오도록 설정 */
+        }
+        .header-button:hover {
+            background-color: #138496;
+        }
+        .chat-window { flex-grow: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; }
+        .message { max-width: 70%; padding: 10px 15px; border-radius: 18px; margin-bottom: 10px; line-height: 1.4; }
+        .user-message { background-color: #007bff; color: white; align-self: flex-end; }
+        .ai-message { background-color: #f1f1f1; color: black; align-self: flex-start; }
+        .chat-input-form { display: flex; padding: 10px; border-top: 1px solid #ddd; }
+        #userInput { flex-grow: 1; border: 1px solid #ccc; border-radius: 15px; padding: 10px; }
+        #sendButton { background-color: #007bff; color: white; border: none; padding: 10px 15px; margin-left: 10px; border-radius: 5px; cursor: pointer; }
+        .report-button {
+            background-color: #28a745; color: white; text-decoration: none; padding: 10px 15px;
+            border-radius: 5px; margin-top: 10px; align-self: flex-start; display: inline-block;
+            text-align: center; font-weight: bold;
+        }
+        .report-button:hover { background-color: #218838; }
+    </style>
+</head>
+<body>
+    <div class="chat-header">
+        <span style="width: 180px;"></span> <h2>미래 목표 설정 AI 챗봇</h2>
+        <a href="{{ url_for('show_report2') }}" class="header-button">내 자산 리포트 분석 보러가기</a>
+    </div>
+
+    <div class="chat-window" id="chatWindow">
+        <div class="message ai-message">안녕하세요! {{ username }}님, 재무 목표 설정을 도와드릴게요. 예를 들어 "10년 안에 10억 모으기 리포트 만들어줘" 와 같이 구체적인 목표를 말씀해주세요.</div>
+    </div>
+
+    <form class="chat-input-form" id="chatForm">
+        <input type="text" id="userInput" placeholder="메시지를 입력하세요..." autocomplete="off">
+        <button type="submit" id="sendButton">전송</button>
+    </form>
+
+    <script>
+        const chatForm = document.getElementById('chatForm');
+        const userInput = document.getElementById('userInput');
+        const chatWindow = document.getElementById('chatWindow');
+
+        chatForm.addEventListener('submit', async function(event) {
+            event.preventDefault();
+            const messageText = userInput.value;
+            if (!messageText.trim()) return;
+
+            appendMessage(messageText, 'user');
+            userInput.value = '';
+
+            try {
+                const response = await fetch('/api/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ message: messageText })
+                });
+
+                if (!response.ok) {
+                    throw new Error(`Server error: ${response.statusText}`);
+                }
+
+                const data = await response.json();
+
+                if (data.reply) {
+                    appendMessage(data.reply, 'ai');
+                }
+
+                if (data.goal) {
+                    const reportButton = document.createElement('a');
+                    reportButton.href = `/report?timeline=${data.goal.timeline}&amount=${data.goal.amount}`;
+                    reportButton.className = 'message report-button';
+                    reportButton.textContent = '✅ 목표 확정 및 솔루션 리포트 보기';
+
+                    chatWindow.appendChild(reportButton);
+                    chatWindow.scrollTop = chatWindow.scrollHeight;
+                }
+
+            } catch (error) {
+                console.error('Error:', error);
+                appendMessage('죄송합니다. 서버와 통신 중 오류가 발생했습니다.', 'ai');
+            }
+        });
+
+        function appendMessage(text, type) {
+            const messageElement = document.createElement('div');
+            messageElement.classList.add('message', type + '-message');
+            messageElement.textContent = text;
+            messageElement.style.whiteSpace = 'pre-line';
+            chatWindow.appendChild(messageElement);
+            chatWindow.scrollTop = chatWindow.scrollHeight;
+        }
+    </script>
+</body>
+</html>

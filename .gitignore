@@ -1,0 +1,25 @@
+# 비밀 정보
+.env
+.env.*
+!.env.example
+credentials.txt
+*.pem
+*.key
+
+# DB와 Flask 인스턴스 폴더
+instance/
+*.db
+*.sqlite
+*.sqlite3
+
+# Python
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+
+# 편집기, OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

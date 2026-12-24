@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>MY-Navigator - 기본 정보 입력</title>
+    <style>
+        body { font-family: sans-serif; margin: 2em; }
+        form { max-width: 500px; margin: auto; }
+        label, input { display: block; width: 100%; margin-bottom: 10px; }
+        input { padding: 8px; box-sizing: border-box; }
+        button { padding: 10px 15px; background-color: #007bff; color: white; border: none; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <h1>기본 정보 입력</h1>
+    <p>AI 자산 분석을 위해 기본 정보를 입력해주세요.</p>
+    
+    {% for message in get_flashed_messages() %}<p>{{ message }}</p>{% endfor %}
+    <form method="post">
+        <label for="username">이름:</label>
+        <input type="text" id="username" name="username" value="{{ g.user.username }}" required>
+
+        <label for="age">나이 (세):</label>
+        <input type="number" id="age" name="age" min="1" max="120" value="{{ profile.age or '' }}" required>
+
+        <label for="annual_earn">현재 연수익 (만원):</label>
+        <input type="number" id="annual_earn" name="annual_earn" min="0" value="{{ profile.annual_earn if profile.annual_earn is not none }}" required>
+        
+        <label for="career_years">현재 직장 경력 (년):</label>
+        <input type="number" id="career_years" name="career_years" min="0" value="{{ profile.career_years if profile.career_years is not none }}" required>
+        
+        <label for="job_average">현재 직업의 평균 연봉 (만원, 선택 사항):</label>
+        <input type="number" id="job_average" name="job_average" min="0" value="{{ profile.job_average or '' }}">
+
+        <label for="household_size">가구원 수 (본인 포함, 선택 사항):</label>
+        <input type="number" id="household_size" name="household_size" min="1" value="{{ profile.household_size or '' }}">
+        
+        <button type="submit">다음 단계 (자산 정보 입력)</button>
+    </form>
+</body>
+</html>

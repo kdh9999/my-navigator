@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MY-Navigator | AI 금융 에이전트 인포그래픽</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #FFFFFF;
+        }
+        .gradient-text {
+            background: linear-gradient(to right, #1e3a8a, #3b82f6);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .section-card {
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 1.5rem;
+            padding: 2.5rem;
+            margin-bottom: 4rem;
+        }
+        .flow-arrow::after {
+            content: '→';
+            font-size: 2rem;
+            color: #94a3b8;
+            margin: 0 1rem;
+        }
+        .flow-arrow:last-child::after {
+            content: '';
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 600px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 350px;
+            max-height: 400px;
+        }
+        @media (min-width: 768px) {
+            .chart-container {
+                height: 400px;
+            }
+        }
+    </style>
+</head>
+<body class="text-slate-800">
+
+    <main class="container mx-auto px-4 py-12 md:py-20">
+        
+        <header class="relative text-center mb-20">
+            <div class="absolute top-0 right-0 flex space-x-2">
+                <a href="{{ url_for('about') }}" class="bg-gray-500 hover:bg-gray-600 text-white font-bold py-3 px-6 rounded-lg transition-colors">
+                    자세히 보기
+                </a>
+                <a href="{{ url_for('login') }}" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-lg transition-colors">
+                    로그인 / 시작하기
+                </a>
+            </div>
+            <h1 class="text-5xl md:text-6xl font-black mb-4"><span class="gradient-text">MY-Navigator</span></h1>
+            <p class="text-xl md:text-2xl text-slate-600 font-medium">HyperCLOVA X 기반 초개인화 AI 금융 에이전트</p>
+        </header>
+
+        <section class="section-card">
+            <h2 class="text-3xl font-bold text-center mb-12">프로젝트 비전: 금융, AI를 만나다</h2>
+            <div class="grid md:grid-cols-3 gap-8 text-center">
+                <div class="bg-white p-8 rounded-xl shadow-lg transition hover:shadow-2xl hover:-translate-y-2">
+                    <div class="text-5xl mb-4">📊</div>
+                    <h3 class="text-xl font-bold mb-2">360° 금융 대시보드</h3>
+                    <p class="text-slate-600">분산된 금융 정보를 통합, 시각화하여 자산 현황을 한눈에 파악하고 객관적으로 진단합니다.</p>
+                </div>
+                <div class="bg-white p-8 rounded-xl shadow-lg transition hover:shadow-2xl hover:-translate-y-2">
+                    <div class="text-5xl mb-4">🧠</div>
+                    <h3 class="text-xl font-bold mb-2">특화 AI 리포트</h3>
+                    <p class="text-slate-600">파인튜닝된 AI가 사용자의 모든 데이터를 분석하여 소비, 투자, 미래 예측까지 담은 맞춤형 솔루션을 제공합니다.</p>
+                </div>
+                <div class="bg-white p-8 rounded-xl shadow-lg transition hover:shadow-2xl hover:-translate-y-2">
+                    <div class="text-5xl mb-4">💬</div>
+                    <h3 class="text-xl font-bold mb-2">대화형 어드바이저</h3>
+                    <p class="text-slate-600">금융 전문 AI와 자연어 대화를 통해 궁금증을 해결하고 시장 상황에 맞는 즉각적인 조언을 얻습니다.</p>
+                </div>
+            </div>
+        </section>
+
+        <section class="section-card">
+            <h2 class="text-3xl font-bold text-center mb-12">기술 아키텍처: 어떻게 만들었는가?</h2>
+            <div class="flex flex-col md:flex-row items-center justify-center text-center font-semibold text-lg flex-wrap">
+                <div class="flow-arrow flex items-center">
+                    <div class="bg-blue-100 text-blue-800 p-6 rounded-lg shadow-md">사용자<br>(Web Interface)</div>
+                </div>
+                <div class="flow-arrow flex items-center">
+                    <div class="bg-slate-100 text-slate-800 p-6 rounded-lg shadow-md">백엔드 서버<br>(Python, Flask)</div>
+                </div>
+                <div class="flow-arrow flex items-center">
+                    <div class="bg-green-100 text-green-800 p-6 rounded-lg shadow-md">데이터베이스<br>(SQLite, Public Data)</div>
+                </div>
+                <div class="flex items-center">
+                    <div class="bg-purple-100 text-purple-800 p-6 rounded-lg shadow-md">특화 AI 코어<br>(Fine-tuned HyperCLOVA X)</div>
+                </div>
+            </div>
+            <div class="mt-12 bg-white p-8 rounded-lg shadow-inner border">
+                <h3 class="text-2xl font-bold mb-4 text-center">핵심 기술: 금융 전문 AI 코어</h3>
+                <p class="text-center text-slate-600 max-w-3xl mx-auto mb-8">범용 LLM의 한계를 극복하기 위해, 금융 시나리오에 특화된 데이터셋으로 HyperCLOVA X를 파인튜닝하여 금융 전문가 수준의 추론 능력을 갖춘 AI를 구현했습니다.</p>
+                <div class="grid md:grid-cols-2 gap-6">
+                    <div class="border-r-2 border-dashed pr-6">
+                        <h4 class="font-bold text-lg mb-2 text-red-600">Before: 범용 LLM</h4>
+                        <div class="bg-red-50 p-4 rounded-md text-sm">
+                            <p class="font-mono"><strong>Q:</strong> 30대 직장인, 공격 투자 성향, 포트폴리오 추천해줘.</p>
+                            <p class="font-mono mt-2"><strong>A:</strong> 주식 비중을 늘리고 채권 비중을 줄이는 것이 일반적입니다. S&P 500 ETF 투자를 고려해볼 수 있습니다.</p>
+                        </div>
+                        <p class="text-xs text-slate-500 mt-2">일반적이고 추상적인 답변</p>
+                    </div>
+                    <div>
+                        <h4 class="font-bold text-lg mb-2 text-green-600">After: MY-Navigator AI</h4>
+                        <div class="bg-green-50 p-4 rounded-md text-sm">
+                            <p class="font-mono"><strong>Q:</strong> [나이 32세, 주식 비중 30%] 공격 투자 성향, 포트폴리오 추천해줘.</p>
+                            <p class="font-mono mt-2"><strong>A:</strong> 현재 주식 비중이 30%로, 적극적인 자산 증식을 위해 성장주(40%), 해외주식(30%) 중심으로 비중을 확대하고, 대체투자(10%)를 편입하는 포트폴리오 조정을 제안합니다.</p>
+                        </div>
+                        <p class="text-xs text-slate-500 mt-2">사용자 데이터를 기반한 구체적이고 실행 가능한 답변</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="section-card">
+            <h2 class="text-3xl font-bold text-center mb-12">핵심 기능 시각화: 무엇을 제공하는가?</h2>
+            <div class="grid md:grid-cols-2 gap-12">
+                <div>
+                    <h3 class="text-2xl font-bold mb-4">나의 재무 역량 진단</h3>
+                    <p class="text-slate-600 mb-6">사용자의 재무 상태를 동일 연령대 평균과 다각도로 비교하여 객관적인 위치를 진단합니다. 이를 통해 강점과 약점을 명확히 파악하고 개선 방향을 설정할 수 있습니다.</p>
+                    <div class="chart-container">
+                        <canvas id="radarChart"></canvas>
+                    </div>
+                </div>
+                <div>
+                    <h3 class="text-2xl font-bold mb-4">소비 습관 컨설팅</h3>
+                    <p class="text-slate-600 mb-6">단순 가계부를 넘어, AI가 소비 패턴을 분석하고 목표 달성을 위해 어떤 항목에서 얼마나 지출을 조정해야 할지 구체적인 가이드를 제공합니다.</p>
+                    <div class="chart-container">
+                        <canvas id="barChart"></canvas>
+                    </div>
+                </div>
+                <div class="md:col-span-2">
+                    <h3 class="text-2xl font-bold mb-4 mt-8">미래 자산 시뮬레이션</h3>
+                    <p class="text-slate-600 mb-6">현재의 자산과 저축/투자 습관을 유지할 경우, 30년 후 미래 자산이 어떻게 변화할지 시뮬레이션합니다. 생애주기(소득 정점기, 은퇴 등) 이벤트를 반영하여 현실성을 높였습니다.</p>
+                    <div class="chart-container h-[450px]">
+                        <canvas id="lineChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="section-card text-center">
+            <h2 class="text-3xl font-bold mb-4">전략적 가치 및 미래 비전</h2>
+            <p class="max-w-3xl mx-auto text-lg text-slate-600">
+                MY-Navigator는 단순한 기술 시연을 넘어, 금융 서비스의 미래를 제시하는 실현 가능한 프로토타입입니다. 전문 금융 지식을 민주화하고, AI 기술의 창의적 활용을 통해 지속 성장 가능한 플랫폼으로서의 잠재력을 가지고 있습니다.
+            </p>
+        </section>
+
+    </main>
+
+    <script>
+        const tooltipTitleCallback = (tooltipItems) => {
+            const item = tooltipItems[0];
+            let label = item.chart.data.labels[item.dataIndex];
+            if (Array.isArray(label)) {
+                return label.join(' ');
+            }
+            return label;
+        };
+
+        const processLabels = (labels) => {
+            return labels.map(label => {
+                if (label.length > 16) {
+                    const words = label.split(' ');
+                    const lines = [];
+                    let currentLine = '';
+                    for (const word of words) {
+                        if ((currentLine + word).length > 16) {
+                            lines.push(currentLine.trim());
+                            currentLine = '';
+                        }
+                        currentLine += word + ' ';
+                    }
+                    lines.push(currentLine.trim());
+                    return lines;
+                }
+                return label;
+            });
+        };
+
+        new Chart(document.getElementById('radarChart'), {
+            type: 'radar',
+            data: {
+                labels: ['총자산', '순자산', '월 저축액', '부채 건전성', '소비 효율성'],
+                datasets: [{
+                    label: '나의 역량',
+                    data: [85, 75, 80, 65, 70],
+                    backgroundColor: 'rgba(59, 130, 246, 0.2)',
+                    borderColor: '#3b82f6',
+                    pointBackgroundColor: '#3b82f6',
+                    pointBorderColor: '#fff',
+                    pointHoverBackgroundColor: '#fff',
+                    pointHoverBorderColor: '#3b82f6',
+                    borderWidth: 2
+                }, {
+                    label: '동일 연령대 평균',
+                    data: [60, 55, 50, 70, 65],
+                    backgroundColor: 'rgba(107, 114, 128, 0.2)',
+                    borderColor: '#6b7280',
+                    pointBackgroundColor: '#6b7280',
+                    pointBorderColor: '#fff',
+                    pointHoverBackgroundColor: '#fff',
+                    pointHoverBorderColor: '#6b7280',
+                    borderWidth: 2
+                }]
+            },
+            options: {
+                maintainAspectRatio: false,
+                responsive: true,
+                plugins: { legend: { position: 'top' }, tooltip: { callbacks: { title: tooltipTitleCallback } } },
+                scales: { r: { beginAtZero: true, suggestedMax: 100 } }
+            }
+        });
+
+        new Chart(document.getElementById('barChart'), {
+            type: 'bar',
+            data: {
+                labels: ['식비', '주거/공과금', '문화/여가', '교통/통신', '교육비', '기타'],
+                datasets: [{
+                    label: '나의 지출 (만원)',
+                    data: [75, 60, 55, 40, 30, 50],
+                    backgroundColor: '#3b82f6',
+                    borderRadius: 4
+                }, {
+                    label: '평균 지출 (만원)',
+                    data: [65, 55, 40, 42, 45, 48],
+                    backgroundColor: '#93c5fd',
+                    borderRadius: 4
+                }]
+            },
+            options: {
+                maintainAspectRatio: false,
+                responsive: true,
+                plugins: { legend: { position: 'top' }, tooltip: { callbacks: { title: tooltipTitleCallback } } },
+                scales: { y: { beginAtZero: true } }
+            }
+        });
+
+        new Chart(document.getElementById('lineChart'), {
+            type: 'line',
+            data: {
+                labels: ['현재', '5년 후', '10년 후', '15년 후', '20년 후', '25년 후', '30년 후'],
+                datasets: [{
+                    label: '예상 순자산 (억원)',
+                    data: [0.5, 1.2, 2.5, 4.5, 7.5, 11.0, 15.0],
+                    fill: true,
+                    borderColor: '#16a34a',
+                    backgroundColor: 'rgba(34, 197, 94, 0.1)',
+                    tension: 0.4
+                }]
+            },
+            options: {
+                maintainAspectRatio: false,
+                responsive: true,
+                plugins: { legend: { display: false }, tooltip: { callbacks: { title: tooltipTitleCallback } } },
+                scales: { y: { beginAtZero: true } }
+            }
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,310 @@
+{% extends 'base.html' %}
+{% block title %}맞춤형 솔루션 리포트{% endblock %}
+
+{% block content %}
+<h1>{{ g.user.username }}님을 위한 맞춤형 솔루션 리포트</h1>
+<p class="subtitle">AI의 분석을 바탕으로 생성된 개인화된 자산 관리 계획입니다.</p>
+<p class="subtitle"><strong>목표:</strong> {{ goal.timeline }}년 후, {{ goal.amount | number_format }}만원 자산 형성</p>
+
+<div class="report-section">
+    <h2>📊 목표 달성을 위한 소비 습관 컨설팅</h2>
+    <p class="recommendation">{{ spending.suggestion }}</p>
+    <div class="chart-container-large">
+        <canvas id="spendingCompareChart"></canvas>
+    </div>
+    <div id="spending-analysis-result" class="analysis-box" style="display:none;">
+        <h4><span id="analysis-category"></span> 상세 분석 및 AI 컨설팅</h4>
+        <p id="analysis-text">결과를 불러오는 중입니다...</p>
+    </div>
+    <div class="table-container">
+        <h4>상세 소비 비교 (월) - 차트 항목을 클릭하여 AI 분석을 확인하세요.</h4>
+        <table>
+            <thead>
+                <tr>
+                    <th>항목</th>
+                    <th>나의 지출 (만원)</th>
+                    <th>{{ spending.basis }} 평균 (만원)</th>
+                    <th>절약/과소비 (만원)</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for category, data in spending.details.items() %}
+                <tr>
+                    <td>{{ category }}</td>
+                    <td>{{ data.user | number_format }}</td>
+                    <td>{{ data.average | number_format }}</td>
+                    {% set diff = data.user - data.average %}
+                    <td class="{{ 'positive' if diff <= 0 else 'negative' }}">
+                        {{ (diff * -1) | number_format }}
+                        <span style="font-size: 0.8em;">({{ '절약 중' if diff <= 0 else '과소비' }})</span>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="report-grid">
+    <div class="report-section">
+        <h2>📈 목표 자산 비교 분석</h2>
+        <p class="recommendation">{{ assets.comparison_text }}</p>
+        <div class="chart-container-medium">
+            <canvas id="assetCompareChart"></canvas>
+        </div>
+    </div>
+
+    <div class="report-section">
+        <h2>🎯 재무 건전성 점수</h2>
+        <p class="recommendation">소득, 지출, 자산, 부채를 종합하여 산출한 점수입니다. 점수가 높을수록 안정적입니다.</p>
+        <div class="health-score-grid">
+            <div class="chart-container-medium">
+                <canvas id="financialHealthChart"></canvas>
+            </div>
+            <div class="table-container-score">
+                <h4>세부 평가 항목</h4>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>항목</th>
+                            <th>나의 현황</th>
+                            <th>점수</th>
+                            <th>평가 기준</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% if financial_health_score and financial_health_score.details %}
+                            {% for key, item in financial_health_score.details.items() %}
+                            <tr>
+                                <td><strong>{{ item.label }}</strong></td>
+                                <td>{{ item.value }}</td>
+                                <td>
+                                    <strong class="
+                                        {% if item.score >= item.max_score * 0.8 %}positive
+                                        {% elif item.score >= item.max_score * 0.5 %}neutral
+                                        {% else %}negative{% endif %}
+                                    ">{{ item.score }}</strong> / {{ item.max_score }}
+                                </td>
+                                <td>{{ item.criteria }}</td>
+                            </tr>
+                            {% endfor %}
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+<script>
+// 서버에서 전달된 데이터
+const spendingData = {{ spending | tojson }};
+const assetsData = {{ assets | tojson }};
+const financialHealthData = {{ financial_health_score | tojson }};
+
+// 1. 소비 습관 비교 차트 (Bar) - 클릭 이벤트 추가
+const spendingChart = new Chart(document.getElementById('spendingCompareChart').getContext('2d'), {
+    type: 'bar',
+    data: {
+        labels: spendingData.chart_data.labels,
+        datasets: [
+            {
+                label: '나의 지출 (만원)',
+                data: spendingData.chart_data.user_data,
+                backgroundColor: 'rgba(255, 99, 132, 0.7)',
+                borderColor: 'rgba(255, 99, 132, 1)',
+                borderWidth: 1
+            },
+            {
+                label: `${spendingData.basis} 평균 (만원)`,
+                data: spendingData.chart_data.avg_data,
+                backgroundColor: 'rgba(54, 162, 235, 0.7)',
+                borderColor: 'rgba(54, 162, 235, 1)',
+                borderWidth: 1
+            }
+        ]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+            title: { display: true, text: '월별 소비 항목 비교 (만원)' },
+            tooltip: { callbacks: { label: (context) => `${context.dataset.label}: ${context.raw.toLocaleString()} 만원` } }
+        },
+        scales: { y: { beginAtZero: true, ticks: { callback: value => value.toLocaleString() } } },
+        onClick: (event, elements) => {
+            if (elements.length > 0) {
+                const elementIndex = elements[0].index;
+                const category = spendingChart.data.labels[elementIndex];
+                getSpendingAnalysis(category);
+            }
+        }
+    }
+});
+
+// AI 소비 분석 API 호출 함수
+async function getSpendingAnalysis(category) {
+    const resultBox = document.getElementById('spending-analysis-result');
+    const categorySpan = document.getElementById('analysis-category');
+    const textP = document.getElementById('analysis-text');
+
+    categorySpan.textContent = category;
+    resultBox.style.display = 'block';
+    textP.textContent = 'AI가 분석 중입니다... 잠시만 기다려주세요.';
+
+    try {
+        const response = await fetch('/api/analyze_spending_item', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                category: category
+            })
+        });
+
+        if (!response.ok) {
+            const errorData = await response.json();
+            throw new Error(errorData.analysis || `Server error: ${response.statusText}`);
+        }
+
+        const data = await response.json();
+        textP.textContent = data.analysis;
+        textP.style.whiteSpace = 'pre-line';
+
+    } catch (error) {
+        console.error('Error fetching spending analysis:', error);
+        textP.textContent = '오류가 발생하여 분석 결과를 불러올 수 없습니다. 잠시 후 다시 시도해주세요. (' + error.message + ')';
+    }
+}
+
+
+// 2. 자산 비교 차트 (Bar)
+new Chart(document.getElementById('assetCompareChart').getContext('2d'), {
+    type: 'bar',
+    data: {
+        labels: assetsData.comparison_chart.labels,
+        datasets: [{
+            label: '금액 (만원)',
+            data: assetsData.comparison_chart.data,
+            backgroundColor: ['rgba(0, 123, 255, 0.7)', 'rgba(40, 167, 69, 0.7)', 'rgba(255, 193, 7, 0.7)'],
+            borderColor: ['rgba(0, 123, 255, 1)', 'rgba(40, 167, 69, 1)', 'rgba(255, 193, 7, 1)'],
+            borderWidth: 1
+        }]
+    },
+    options: {
+        indexAxis: 'y',
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+            title: { display: true, text: '자산 현황 및 목표 비교 (만원)' },
+            legend: { display: false }
+        },
+        scales: {
+            x: {
+                beginAtZero: true,
+                ticks: {
+                    callback: function(value) {
+                        return value >= 10000 ? (value / 10000).toLocaleString() + '억원' : value.toLocaleString() + '만원';
+                    }
+                }
+            }
+        }
+    }
+});
+
+// 3. 재무 건전성 점수 차트 (Doughnut - Gauge)
+if (financialHealthData && !financialHealthData.error) {
+    new Chart(document.getElementById('financialHealthChart'), {
+        type: 'doughnut',
+        data: {
+            labels: ['점수', '남은 영역'],
+            datasets: [{
+                data: [financialHealthData.score, 100 - financialHealthData.score],
+                backgroundColor: ['#007bff', '#e9ecef'],
+                borderColor: '#fff',
+                borderWidth: 2
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            rotation: -90,
+            circumference: 180,
+            cutout: '70%',
+            plugins: {
+                legend: { display: false },
+                title: {
+                    display: true,
+                    text: `${financialHealthData.score}점`,
+                    position: 'bottom',
+                    font: { size: 30, weight: 'bold' },
+                    color: '#007bff',
+                    padding: { top: -20 }
+                }
+            }
+        }
+    });
+}
+</script>
+
+<style>
+    .subtitle { text-align: center; color: #6c757d; margin-top: -1rem; margin-bottom: 2rem; }
+    .report-section { margin-bottom: 3rem; border-bottom: 1px solid #eee; padding-bottom: 2rem; }
+    .report-section h2 { border-left: 5px solid #007bff; padding-left: 10px; margin-bottom: 1.5rem; }
+    .recommendation { background-color: #e9f7fd; border: 1px solid #bce8f1; border-radius: 5px; padding: 1.5rem; margin-bottom: 1.5rem; font-size: 1.1rem; line-height: 1.6; }
+    .highlight { color: #007bff; font-weight: bold; }
+
+    .report-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+        gap: 2rem;
+    }
+
+    .chart-container-large { position: relative; height: 400px; width: 100%; margin: 20px auto; }
+    .chart-container-medium { position: relative; height: 300px; width: 100%; min-width: 250px; margin: 20px auto; }
+
+    .table-container { margin-top: 2rem; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border: 1px solid #ddd; padding: 12px; text-align: left; vertical-align: middle; }
+    th { background-color: #f8f9fa; font-weight: bold; }
+    .positive { color: #007bff; }
+    .negative { color: #dc3545; font-weight: bold; }
+    .neutral { color: #ffc107; }
+
+    .analysis-box {
+        margin-top: 2rem;
+        padding: 1.5rem;
+        background-color: #f8f9fa;
+        border-radius: 8px;
+        border: 1px solid #dee2e6;
+        transition: opacity 0.3s ease-in-out;
+    }
+    .analysis-box h4 {
+        margin-top: 0;
+        color: #007bff;
+    }
+    .analysis-box p {
+        line-height: 1.7;
+        color: #343a40;
+    }
+
+    .health-score-grid {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 2rem;
+        align-items: center;
+    }
+    .health-score-grid .chart-container-medium {
+        flex: 1;
+    }
+    .health-score-grid .table-container-score {
+        flex: 2;
+    }
+    .table-container-score table {
+        font-size: 0.9em;
+    }
+    .table-container-score td:nth-child(3) {
+        text-align: center;
+    }
+</style>
+{% endblock %}
