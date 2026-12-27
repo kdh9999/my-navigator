@@ -4,8 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>MY-Navigator | AI 금융 에이전트 인포그래픽</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='vendor/tailwind.css') }}">
+    <script src="{{ url_for('static', filename='vendor/chart.umd.js') }}"></script>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
     <style>
         body {
@@ -47,14 +48,21 @@
                 height: 400px;
             }
         }
+        .js .section-card { opacity: 0; transform: translateY(24px); transition: opacity .8s ease, transform .8s cubic-bezier(.22, .8, .3, 1); }
+        .js .section-card.shown { opacity: 1; transform: none; }
+        .intro h1, .intro p { animation: up .9s cubic-bezier(.22, .8, .3, 1) backwards; }
+        .intro p { animation-delay: .15s; }
+        @keyframes up { from { opacity: 0; transform: translateY(18px); } }
+        @media (max-width: 767px) { .section-card { padding: 1.5rem 1.25rem; } .intro { padding-top: 0; } }
+        @media (prefers-reduced-motion: reduce) { .js .section-card { opacity: 1; transform: none; transition: none; } .intro h1, .intro p { animation: none; } }
     </style>
 </head>
 <body class="text-slate-800">
 
     <main class="container mx-auto px-4 py-12 md:py-20">
         
-        <header class="relative text-center mb-20">
-            <div class="absolute top-0 right-0 flex space-x-2">
+        <header class="intro relative text-center mb-20">
+            <div class="flex justify-center md:justify-end space-x-2 mb-10 md:mb-0 md:absolute md:top-0 md:right-0">
                 <a href="{{ url_for('about') }}" class="bg-gray-500 hover:bg-gray-600 text-white font-bold py-3 px-6 rounded-lg transition-colors">
                     자세히 보기
                 </a>
@@ -136,6 +144,7 @@
                     <div class="chart-container">
                         <canvas id="radarChart"></canvas>
                     </div>
+                    <p class="text-xs text-slate-500 text-center mt-2">화면 이해를 돕는 예시 데이터입니다</p>
                 </div>
                 <div>
                     <h3 class="text-2xl font-bold mb-4">소비 습관 컨설팅</h3>
@@ -143,6 +152,7 @@
                     <div class="chart-container">
                         <canvas id="barChart"></canvas>
                     </div>
+                    <p class="text-xs text-slate-500 text-center mt-2">화면 이해를 돕는 예시 데이터입니다</p>
                 </div>
                 <div class="md:col-span-2">
                     <h3 class="text-2xl font-bold mb-4 mt-8">미래 자산 시뮬레이션</h3>
@@ -150,6 +160,7 @@
                     <div class="chart-container h-[450px]">
                         <canvas id="lineChart"></canvas>
                     </div>
+                    <p class="text-xs text-slate-500 text-center mt-2">화면 이해를 돕는 예시 데이터입니다</p>
                 </div>
             </div>
         </section>
@@ -193,13 +204,25 @@
             });
         };
 
-        new Chart(document.getElementById('radarChart'), {
+        // 차트와 구역은 화면에 들어올 때 나타난다.
+        document.documentElement.classList.add('js');
+        const whenSeen = (element, action, threshold) => new IntersectionObserver((entries, observer) => {
+            if (entries.some((entry) => entry.isIntersecting)) { observer.disconnect(); action(); }
+        }, { threshold }).observe(element);
+        const drawWhenSeen = (id, config) => {
+            const canvas = document.getElementById(id);
+            if (matchMedia('(prefers-reduced-motion: reduce)').matches) config.options.animation = false;
+            whenSeen(canvas.parentElement, () => new Chart(canvas, config), 0.25);
+        };
+        document.querySelectorAll('.section-card').forEach((card) => whenSeen(card, () => card.classList.add('shown'), 0.05));
+
+        drawWhenSeen('radarChart', {
             type: 'radar',
             data: {
-                labels: ['총자산', '순자산', '월 저축액', '부채 건전성', '소비 효율성'],
+                labels: ['총자산', '순자산', '저축률', '부채 건전성', '소비 건전성'],
                 datasets: [{
                     label: '나의 역량',
-                    data: [85, 75, 80, 65, 70],
+                    data: [62, 58, 66, 45, 54],
                     backgroundColor: 'rgba(59, 130, 246, 0.2)',
                     borderColor: '#3b82f6',
                     pointBackgroundColor: '#3b82f6',
@@ -209,7 +232,7 @@
                     borderWidth: 2
                 }, {
                     label: '동일 연령대 평균',
-                    data: [60, 55, 50, 70, 65],
+                    data: [50, 50, 50, 50, 50],
                     backgroundColor: 'rgba(107, 114, 128, 0.2)',
                     borderColor: '#6b7280',
                     pointBackgroundColor: '#6b7280',
@@ -227,7 +250,7 @@
             }
         });
 
-        new Chart(document.getElementById('barChart'), {
+        drawWhenSeen('barChart', {
             type: 'bar',
             data: {
                 labels: ['식비', '주거/공과금', '문화/여가', '교통/통신', '교육비', '기타'],
@@ -251,7 +274,7 @@
             }
         });
 
-        new Chart(document.getElementById('lineChart'), {
+        drawWhenSeen('lineChart', {
             type: 'line',
             data: {
                 labels: ['현재', '5년 후', '10년 후', '15년 후', '20년 후', '25년 후', '30년 후'],

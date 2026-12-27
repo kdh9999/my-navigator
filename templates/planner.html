@@ -1,0 +1,220 @@
+{% extends 'base.html' %}
+{% block title %}은퇴·세금 설계{% endblock %}
+
+{% macro field(name, label, value, step='any', hint='') %}
+<label class="field"><span>{{ label }}</span><input type="number" name="{{ name }}" min="0" step="{{ step }}" value="{{ value }}">{% if hint %}<small>{{ hint }}</small>{% endif %}</label>
+{% endmacro %}
+{% macro stat(key, label, unit='만원') %}
+<div class="stat"><strong>{{ label }}</strong><span><em data-out="{{ key }}">-</em>{{ unit }}</span></div>
+{% endmacro %}
+
+{% block content %}
+<h1>은퇴·세금 설계</h1>
+<p class="card-subtitle" style="margin-top:0">값을 바꾸면 바로 다시 계산합니다. 금액 단위는 만원입니다.</p>
+
+<div class="tabs" role="tablist">
+    {% for id, label in [('retirement', '🌴 은퇴'), ('tax', '🧾 세금'), ('loan', '🏦 대출')] %}
+    <button type="button" role="tab" id="tab-{{ id }}" aria-controls="{{ id }}" data-tab="{{ id }}">{{ label }}</button>
+    {% endfor %}
+    <i class="tab-mark"></i>
+</div>
+
+<section id="retirement" class="panel" role="tabpanel" aria-labelledby="tab-retirement">
+    <form class="card" data-api="/api/plan/retirement">
+        <div class="field-grid">
+            {{ field('retire_age', '은퇴 나이', retirement.retire_age, 1) }}
+            {{ field('end_age', '몇 세까지 준비할까요?', retirement.end_age, 1) }}
+            {{ field('monthly_cost', '은퇴 후 월 생활비', retirement.monthly_cost) }}
+            {{ field('national_pension', '예상 국민연금 (월)', retirement.national_pension) }}
+            {{ field('monthly_saving', '매달 모을 금액', retirement.monthly_saving) }}
+            {{ field('annual_return', '수익률 (연 %)', retirement.annual_return, 0.1) }}
+            {{ field('inflation', '물가 상승률 (연 %)', retirement.inflation, 0.1) }}
+        </div>
+        <p class="note">국민연금은 지금 소득으로 59세까지 낸다고 보고 어림한 값입니다(2026년 A값 319만원, 비례상수 1.29). 정확한 금액은 <a href="https://www.nps.or.kr" target="_blank" rel="noopener">국민연금공단</a>에서 확인해 바꿔 주세요. 지금 가진 돈은 부동산과 국민연금을 뺀 {{ user_data.financial_assets | number_format }}만원으로 봅니다.</p>
+    </form>
+    <div class="card result">
+        <p class="error-msg" role="alert"></p>
+        <div class="stat-row">
+            {{ stat('needed', '은퇴할 때 필요한 돈') }}
+            {{ stat('ready', '지금처럼 모으면') }}
+            {{ stat('gap', '부족한 돈') }}
+            {{ stat('extra_monthly', '매달 더 모아야 할 돈') }}
+        </div>
+        <div class="progress"><i id="readyBar"></i></div>
+        <p class="recommendation" id="retireText"></p>
+        <div class="chart-box"><canvas id="retireChart"></canvas></div>
+        <p class="note">모든 금액은 현재 물가로 환산한 값입니다.</p>
+    </div>
+</section>
+
+<section id="tax" class="panel" role="tabpanel" aria-labelledby="tab-tax" hidden>
+    <form class="card" data-api="/api/plan/tax">
+        <p>총급여 <strong>{{ (profile.annual_earn or 0) | number_format }}만원</strong> 기준입니다. <a href="{{ url_for('form1') }}">바꾸기</a></p>
+        <div class="field-grid">
+            {{ field('dependents', '기본공제 인원 (본인 포함)', tax.dependents, 1) }}
+            {{ field('children', '20세 이하 자녀 수', tax.children, 1) }}
+            {{ field('older_children', '그중 9세 이상 자녀 수', tax.older_children, 1) }}
+            {{ field('pension_saving', '연금저축 납입액 (연)', tax.pension_saving) }}
+            {{ field('irp', 'IRP 납입액 (연)', tax.irp) }}
+            {{ field('rent', '월세 합계 (연, 무주택)', tax.rent) }}
+            {{ field('credit_card', '신용카드 사용액 (연)', tax.credit_card) }}
+            {{ field('check_card', '체크카드·현금영수증 (연)', tax.check_card) }}
+        </div>
+    </form>
+    <div class="card result">
+        <p class="error-msg" role="alert"></p>
+        <div class="stat-row">
+            {{ stat('tax', '소득세 (연, 지방세 포함)') }}
+            {{ stat('insurance', '4대보험 (연)') }}
+            {{ stat('net_monthly', '월 실수령액') }}
+            {{ stat('pension_room_saving', '연금계좌로 더 줄일 세금') }}
+        </div>
+        <div class="chart-box small"><canvas id="taxChart"></canvas></div>
+        <p class="recommendation" id="taxText"></p>
+        <form method="post" action="{{ url_for('apply_net_income') }}" class="apply">
+            <input type="hidden" name="net_monthly_income" id="netIncome">
+            <button type="submit" class="btn-primary inline">이 실수령액으로 대시보드 계산하기</button>
+        </form>
+        <p class="note">2026년 귀속 세법으로 어림한 값입니다. 근로소득만 있다고 보고, 의료비·교육비·보험료 공제와 비과세 급여는 넣지 않았습니다. 월세 공제는 무주택이고 총급여 8,000만원 이하일 때만 받을 수 있습니다. 확정 금액은 <a href="https://www.hometax.go.kr" target="_blank" rel="noopener">홈택스</a> 연말정산 미리보기에서 확인하세요.</p>
+    </div>
+</section>
+
+<section id="loan" class="panel" role="tabpanel" aria-labelledby="tab-loan" hidden>
+    <form class="card" data-api="/api/plan/loan">
+        {% if loans %}
+        <label class="field"><span>내 대출</span><select id="loanPick">{% for loan in loans %}<option value="{{ loop.index0 }}">{{ loan.name }}</option>{% endfor %}</select></label>
+        {% endif %}
+        {% set loan = loans[0] if loans else {} %}
+        <div class="field-grid">
+            {{ field('principal', '남은 원금', loan.principal or 1000) }}
+            {{ field('rate', '이자율 (연 %)', loan.rate if loan.rate is defined else 4) }}
+            {{ field('months', '남은 기간 (개월)', loan.months or 120, 1) }}
+            {{ field('extra', '매달 더 갚을 금액', 10) }}
+        </div>
+        {% if not loans %}<p class="note">입력한 대출이 없어 예시 조건을 넣어 두었습니다. 값을 바꿔 계산해 보세요.</p>{% endif %}
+    </form>
+    <div class="card result">
+        <p class="error-msg" role="alert"></p>
+        <div class="stat-row">
+            {{ stat('payment', '월 납입액') }}
+            {{ stat('interest', '남은 이자') }}
+            {{ stat('saved_months', '줄어드는 기간', '개월') }}
+            {{ stat('saved_interest', '줄어드는 이자') }}
+        </div>
+        <p class="note">원리금을 매달 똑같이 갚는 방식으로 계산했습니다. 중도상환수수료와 금리 변동은 넣지 않았습니다.</p>
+    </div>
+</section>
+
+<style>
+    em { font-style: normal; }
+    .tabs { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--line); margin-bottom: 1.5rem; }
+    .tabs button { border: 0; background: none; padding: 12px; font: inherit; font-weight: 600; color: var(--muted); cursor: pointer; transition: color .2s; }
+    .tabs button[aria-selected=true] { color: var(--blue); }
+    .tab-mark { position: absolute; bottom: -1px; left: 0; width: calc(100% / 3); height: 3px; background: var(--blue); border-radius: 3px 3px 0 0; transform: translateX(calc(var(--tab, 0) * 100%)); transition: transform .35s var(--ease); }
+    .panel { display: grid; gap: 1.25rem; animation: rise .4s var(--ease); }
+    .panel[hidden] { display: none; }
+    .panel form p { text-align: left; }
+    .chart-box { position: relative; height: 280px; margin-top: 1.25rem; }
+    .chart-box.small { height: 90px; }
+    .result .error-msg:empty { display: none; }
+    .apply { margin: 1rem 0; }
+</style>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const tabs = [...document.querySelectorAll('[data-tab]')];
+function openTab(id) {
+    tabs.forEach((tab, i) => {
+        const on = tab.dataset.tab === id;
+        tab.setAttribute('aria-selected', on);
+        tab.tabIndex = on ? 0 : -1;
+        document.getElementById(tab.dataset.tab).hidden = !on;
+        if (on) tab.parentElement.style.setProperty('--tab', i);
+    });
+}
+tabs.forEach((tab, i) => {
+    tab.onclick = () => { openTab(tab.dataset.tab); history.replaceState(null, '', `#${tab.dataset.tab}`); };
+    tab.onkeydown = (e) => {
+        const move = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+        if (move) { const next = tabs[(i + move + tabs.length) % tabs.length]; next.click(); next.focus(); }
+    };
+});
+const fromHash = () => openTab(tabs.some((t) => `#${t.dataset.tab}` === location.hash) ? location.hash.slice(1) : 'retirement');
+addEventListener('hashchange', fromHash);
+fromHash();
+
+const line = (label, color) => ({ label, data: [], borderColor: color, backgroundColor: color + '1a', fill: true, tension: .25, pointRadius: 0 });
+const retireChart = new Chart(document.getElementById('retireChart'), {
+    type: 'line', data: { labels: [], datasets: [line('남은 은퇴 자금', '#28a745')] },
+    options: {
+        responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${won(c.raw)}만원` } } },
+        scales: { y: { beginAtZero: true, ticks: { callback: (v) => `${(v / 10000).toLocaleString()}억원` } } },
+    },
+});
+const taxChart = new Chart(document.getElementById('taxChart'), {
+    type: 'bar',
+    data: { labels: ['총급여'], datasets: [['실수령', '#007bff'], ['4대보험', '#ffc107'], ['세금', '#dc3545']].map(([label, backgroundColor]) => ({ label, backgroundColor, data: [0] })) },
+    options: {
+        indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+        plugins: { tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${won(c.raw)}만원` } } },
+        scales: { x: { stacked: true, display: false }, y: { stacked: true, display: false } },
+    },
+});
+
+const show = {
+    retirement(r, input) {
+        document.getElementById('readyBar').style.width = `${r.ready_rate}%`;
+        const text = [`준비율은 ${r.ready_rate}%입니다.`];
+        if (r.gap && r.can_still_save) text.push(`매달 ${won(r.extra_monthly)}만원을 더 모으면 ${input.end_age}세까지 쓸 수 있습니다.`);
+        else if (r.gap) text.push('이미 은퇴 나이에 이르러, 생활비를 줄이거나 수입을 더하는 방법을 살펴봐야 합니다.');
+        else text.push(`${input.end_age}세까지 쓸 돈이 준비됩니다.`);
+        if (r.depleted_age) text.push(`지금대로라면 ${r.depleted_age}세에 은퇴 자금이 바닥납니다.`);
+        if (r.monthly_gap) text.push(`국민연금을 받은 뒤에도 매달 ${won(r.monthly_gap)}만원은 모아 둔 돈에서 써야 합니다.`);
+        document.getElementById('retireText').textContent = text.join(' ');
+        retireChart.data.labels = r.path.map((p) => `${p.age}세`);
+        retireChart.data.datasets[0].data = r.path.map((p) => p.balance);
+        retireChart.update();
+    },
+    tax(r) {
+        [r.net_yearly, r.insurance, r.tax].forEach((v, i) => { taxChart.data.datasets[i].data = [v]; });
+        taxChart.update();
+        document.getElementById('netIncome').value = r.net_monthly;
+        const got = [[r.pension_credit, '연금계좌'], [r.rent_credit, '월세']].filter(([v]) => v).map(([v, n]) => `${n} 세액공제 최대 ${won(v)}만원`);
+        if (r.card_deduction) got.push(`카드 소득공제 ${won(r.card_deduction)}만원`);
+        document.getElementById('taxText').textContent = (got.length ? `지금 조건으로 ${got.join(', ')}이 반영됐습니다. ` : '')
+            + (r.pension_room ? `연금저축과 IRP에 ${won(r.pension_room)}만원을 더 넣으면 세금이 ${won(r.pension_room_saving)}만원 줄어듭니다. 다만 55세 전에 찾으면 돌려받은 세금 이상을 낼 수 있습니다.` : '연금계좌 세액공제 한도를 모두 채웠습니다.');
+    },
+    loan() {},
+};
+
+document.querySelectorAll('form[data-api]').forEach((form) => {
+    const panel = form.closest('.panel'), error = panel.querySelector('.error-msg');
+    let latest = 0;
+    const update = async () => {
+        const turn = ++latest, input = Object.fromEntries(new FormData(form));
+        try {
+            const result = await requestJSON(form.dataset.api, input);
+            if (turn !== latest) return;  // 늦게 온 이전 결과는 버린다
+            error.textContent = '';
+            panel.querySelectorAll('[data-out]').forEach((el) => countTo(el, result[el.dataset.out] ?? 0));
+            show[panel.id](result, input);
+        } catch (e) { if (turn === latest) error.textContent = e.message; }
+    };
+    form.addEventListener('input', debounce(update));
+    form.addEventListener('submit', (e) => { e.preventDefault(); update(); });
+    form.update = update;
+    update();
+});
+
+const loans = {{ loans | tojson }};
+document.getElementById('loanPick')?.addEventListener('change', (e) => {
+    const form = e.target.form, loan = loans[e.target.value];
+    form.principal.value = loan.principal;
+    form.rate.value = loan.rate;
+    form.months.value = loan.months || 120;
+    form.update();
+});
+</script>
+{% endblock %}

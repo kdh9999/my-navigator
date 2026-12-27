@@ -1,81 +1,116 @@
 {% extends 'base.html' %}
 {% block title %}상세 정보 입력{% endblock %}
 
+{% macro money(name, label, value) %}
+<label class="field"><span>{{ label }}</span><input type="number" name="{{ name }}" min="0" value="{{ value or 0 }}" required></label>
+{% endmacro %}
+
 {% block content %}
-<form method="post">
+<form method="post" class="asset-form">
     <h2>상세 자산 및 지출 (만원 단위)</h2>
+    <p class="note">2 / 2 단계 · 입력한 금액은 암호화해서 저장합니다.</p>
+    <div class="progress reveal" style="margin-bottom:2rem"><i style="width:50%" data-width="100"></i></div>
 
-    <!-- ✅ (업그레이드) 부동산 및 연금 입력 필드 추가 -->
-    <div class="form-section">
+    <section class="card reveal">
         <h3>부동산 및 개인/퇴직연금</h3>
-        <label>부동산 총액 (아파트, 주택 등):</label>
-        <input type="number" name="real_estate_value" value="{{ assets.real_estate_value or 0 }}" required>
-        <label>개인연금/퇴직연금(IRP) 총 납입액:</label>
-        <input type="number" name="private_pension_value" value="{{ assets.private_pension_value or 0 }}" required>
-    </div>
+        <div class="field-grid">
+            {{ money('real_estate_value', '부동산 총액 (아파트, 주택, 전세 보증금 등)', assets.real_estate_value) }}
+            {{ money('private_pension_value', '개인연금/퇴직연금(IRP) 총 납입액', assets.private_pension_value) }}
+        </div>
+    </section>
 
-    <div class="form-section">
+    <section class="card reveal">
         <h3>금융 자산</h3>
-        <label>예금/적금 총액:</label>
-        <input type="number" name="savings_amount" value="{{ assets.savings_amount or 0 }}" required>
-    </div>
-    
-    <div class="dynamic-list" id="stock-list">
-        <h3>보유 주식 <button type="button" class="add-btn" onclick="addItem('stock')">+</button></h3>
-    </div>
+        {{ money('savings_amount', '예금/적금 총액', assets.savings_amount) }}
+        <div class="list-head"><h4>보유 주식</h4><button type="button" class="add-btn" data-add="stock" aria-label="주식 추가">+</button></div>
+        <p class="note">종목 코드를 넣으면 현재가로 평가합니다. 국내 주식은 여섯 자리(005930), 미국 주식은 AAPL처럼 입력하세요. 매수가는 원화 기준 만원 단위입니다(18만 4,500원은 18.45).</p>
+        <div id="stock-list"></div>
+        <div class="list-head"><h4>보유 펀드·ETF</h4><button type="button" class="add-btn" data-add="fund" aria-label="펀드 추가">+</button></div>
+        <div id="fund-list"></div>
+    </section>
 
-    <div class="form-section">
-        <h3>월 고정 및 변동 지출</h3>
-        <label>월 고정 지출 (공과금, 통신비 등):</label>
-        <input type="number" name="fixed_expense" value="{{ assets.fixed_expense or 0 }}" required>
-        <div class="grid-inputs">
+    <section class="card reveal">
+        <div class="list-head"><h3>월 고정 및 변동 지출</h3><a class="btn btn-line" href="{{ url_for('show_import') }}">카드·은행 내역으로 채우기</a></div>
+        {{ money('fixed_expense', '월 고정 지출 (통신비, 구독료 등 아래 항목에 넣지 않은 것)', assets.fixed_expense) }}
+        <div class="field-grid">
             {% for category in expense_categories %}
-            <div class="input-item">
-                <label for="expense_{{ category.name }}">{{ category.value }}:</label>
-                <input type="number" id="expense_{{ category.name }}" name="expense_{{ category.name }}" value="{{ saved_expenses.get(category.name, 0) }}" required>
-            </div>
+            {{ money('expense_' ~ category.name, category.value, saved_expenses.get(category.name, 0)) }}
             {% endfor %}
         </div>
-    </div>
+        <p class="total">한 달 지출 합계 <strong id="expenseTotal">0</strong>만원</p>
+    </section>
 
-    <div class="dynamic-list" id="loan-list">
-        <h3>보유 대출 <button type="button" class="add-btn" onclick="addItem('loan')">+</button></h3>
-    </div>
+    <section class="card reveal">
+        <div class="list-head"><h3>보유 대출</h3><button type="button" class="add-btn" data-add="loan" aria-label="대출 추가">+</button></div>
+        <p class="note">남은 기간(개월)을 넣으면 월 납입액과 남은 이자를 계산합니다.</p>
+        <div id="loan-list"></div>
+    </section>
 
     <button type="submit" class="btn-primary">정보 저장 및 분석</button>
 </form>
+<style>
+    .asset-form { display: grid; gap: 1.25rem; }
+    .asset-form > * { min-width: 0; }
+    .asset-form > h2, .asset-form > p, .asset-form > .progress { margin: 0 !important; }
+    .asset-form .note { text-align: left; }
+    .list-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 1rem; }
+    .list-head:first-child { margin-top: 0; }
+    .list-head h3, .list-head h4 { margin: 0; }
+    .list-item { display: flex; gap: 10px; margin-top: 10px; align-items: center; animation: rise .35s var(--ease); }
+    .list-item input, .list-item select { flex: 1 1 0; width: 0; }
+    .add-btn, .remove-btn { border: 0; color: #fff; width: 32px; height: 32px; border-radius: 6px; font-size: 1.1rem; cursor: pointer; flex: none; transition: transform .15s; }
+    .add-btn { background-color: #198754; }
+    .remove-btn { background-color: #dc3545; }
+    .add-btn:hover, .remove-btn:hover { transform: scale(1.08); }
+    .total { text-align: right; margin: .5rem 0 0; }
+    .total strong { color: var(--blue); font-size: 1.3rem; }
+    @media (max-width: 720px) { .list-item { flex-wrap: wrap; padding-bottom: 10px; border-bottom: 1px solid var(--line); } .list-item input, .list-item select { flex: 1 1 40%; } }
+</style>
+{% endblock %}
 
+{% block scripts %}
 <script>
+const FIELDS = {
+    stock: [['stock_item_name', '종목명', 'text'], ['stock_ticker', '종목 코드(선택)', 'text', false], ['stock_quantity', '수량'], ['stock_avg_price', '평균 매수가(만원)', 'decimal']],
+    fund: [['fund_name', '펀드명', 'text'], ['fund_class', '종류', {{ fund_classes | tojson }}], ['fund_principal', '투자 원금(만원)'], ['fund_value', '현재 평가액(만원)']],
+    loan: [['loan_name', '대출명', 'text'], ['loan_principal', '남은 원금(만원)'], ['loan_rate', '이자율(%)', 'decimal'], ['loan_months', '남은 기간(개월, 선택)', 'number', false]],
+};
 function addItem(type, values = []) {
-    const list = document.getElementById(`${type}-list`);
     const item = document.createElement('div');
     item.className = 'list-item';
-    let inputs = '';
-    if (type === 'stock') {
-        inputs = `<input type="text" name="stock_item_name" placeholder="종목명" required>
-                  <input type="number" name="stock_quantity" placeholder="수량" required>
-                  <input type="number" name="stock_avg_price" placeholder="평균 매수가" required>`;
-    } else if (type === 'loan') {
-         inputs = `<input type="text" name="loan_name" placeholder="대출명" required>
-                   <input type="number" name="loan_principal" placeholder="대출 원금" required>
-                   <input type="number" name="loan_rate" placeholder="이자율(%)" step="0.01" required>`;
-    }
-    item.innerHTML = `${inputs}<button type="button" class="remove-btn" onclick="this.parentElement.remove()">-</button>`;
-    item.querySelectorAll('input').forEach((input, i) => { if (values[i] !== undefined) input.value = values[i]; });
-    list.appendChild(item);
+    FIELDS[type].forEach(([name, label, kind = 'number', required = true], i) => {
+        const input = document.createElement(Array.isArray(kind) ? 'select' : 'input');
+        if (Array.isArray(kind)) kind.forEach((k) => input.add(new Option(k)));
+        else {
+            input.type = kind === 'text' ? 'text' : 'number';
+            if (kind !== 'text') input.min = 0;
+            if (kind === 'decimal') input.step = 'any';
+        }
+        Object.assign(input, { name, placeholder: label, required });
+        input.setAttribute('aria-label', label);
+        if (values[i] !== undefined && values[i] !== null) input.value = values[i];
+        item.append(input);
+    });
+    const remove = Object.assign(document.createElement('button'), { type: 'button', className: 'remove-btn', textContent: '−' });
+    remove.setAttribute('aria-label', '삭제');
+    remove.onclick = () => item.remove();
+    item.append(remove);
+    document.getElementById(`${type}-list`).append(item);
+    return item;
 }
+document.querySelectorAll('[data-add]').forEach((b) => { b.onclick = () => addItem(b.dataset.add).querySelector('input').focus(); });
 
-// 저장된 주식과 대출을 다시 채운다. 채우지 않으면 저장할 때 지워진다.
-{% for s in assets.stocks %}addItem('stock', {{ [s.item_name, s.quantity, s.average_purchase_price] | tojson }});
+// 저장된 목록을 다시 채운다. 채우지 않으면 저장할 때 지워진다.
+{% for s in assets.stocks %}addItem('stock', {{ [s.item_name, s.ticker, s.quantity, s.average_purchase_price] | tojson }});
 {% endfor %}
-{% for l in assets.loans %}addItem('loan', {{ [l.loan_name, l.principal_amount, l.interest_rate] | tojson }});
+{% for f in assets.funds %}addItem('fund', {{ [f.fund_name, f.asset_class, f.principal, f.value] | tojson }});
 {% endfor %}
+{% for l in assets.loans %}addItem('loan', {{ [l.loan_name, l.principal_amount, l.interest_rate, l.months_left] | tojson }});
+{% endfor %}
+
+const expenseInputs = document.querySelectorAll('[name=fixed_expense], [name^=expense_]');
+const updateTotal = () => countTo(document.getElementById('expenseTotal'), [...expenseInputs].reduce((sum, i) => sum + Number(i.value || 0), 0));
+expenseInputs.forEach((i) => i.addEventListener('input', updateTotal));
+updateTotal();
 </script>
-<style>
-    .form-section { margin-bottom: 2rem; }
-    .grid-inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; margin-top:1rem;}
-    .dynamic-list .list-item { display: flex; gap: 10px; margin-bottom: 10px; align-items: center; }
-    .add-btn { background-color: #198754; border-color: #198754; color: white; }
-    .remove-btn { background-color: #dc3545; border-color: #dc3545; color: white; }
-</style>
 {% endblock %}

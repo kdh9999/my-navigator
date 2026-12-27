@@ -1,10 +1,12 @@
 import pandas as pd
-from models import db, UserProfile, UserAssets, Stock, Loan, VariableExpense
+from models import UserProfile
 import os
-import random
+from datetime import date
+
 import numpy as np
 import requests
-import yfinance as yf
+
+import planning
 
 # --- 파일 경로를 절대 경로로 참조 ---
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -54,7 +56,7 @@ def convert_numpy_types(data):
 def generate_ai_report_comment(analysis_type, context, api_key, tuning_id):
     """네이버 클로바X API를 호출하여 간결하고 핵심적인 리포트 코멘트를 생성합니다."""
     if not api_key or not tuning_id:
-        return "AI 분석 코멘트를 생성할 수 없습니다. (서버 설정 오류)"
+        return "AI 의견은 서버에 HyperCLOVA X API 키를 넣으면 나옵니다. 화면의 금액과 점수는 키 없이 계산한 값입니다."
 
     system_prompt = (
         "당신은 데이터 기반의 핵심만 전달하는 재무 분석 AI입니다. "
@@ -124,7 +126,8 @@ def get_user_data(user_id):
         return None
 
     asset_db = profile.asset_container
-    stock_total = sum(s.quantity * s.average_purchase_price for s in asset_db.stocks)
+    stock_total = round(sum(s.value for s in asset_db.stocks))
+    fund_total = sum(f.value for f in asset_db.funds)
     loan_total = sum(l.principal_amount for l in asset_db.loans)
     
     savings = getattr(asset_db, 'savings_amount', 0)
@@ -136,12 +139,13 @@ def get_user_data(user_id):
     if profile.annual_earn and profile.career_years:
         national_pension = round(profile.annual_earn * 0.09 * profile.career_years)
 
-    total_assets = savings + stocks + real_estate + private_pension + national_pension
+    total_assets = savings + stocks + fund_total + real_estate + private_pension + national_pension
     net_assets = total_assets - loan_total
     
     portfolio = {
         "예금": (savings / total_assets * 100) if total_assets > 0 else 0,
         "주식": (stocks / total_assets * 100) if total_assets > 0 else 0,
+        "펀드": (fund_total / total_assets * 100) if total_assets > 0 else 0,
         "부동산": (real_estate / total_assets * 100) if total_assets > 0 else 0,
         "개인/퇴직연금": (private_pension / total_assets * 100) if total_assets > 0 else 0,
         "국민연금(예상)": (national_pension / total_assets * 100) if total_assets > 0 else 0,
@@ -149,14 +153,14 @@ def get_user_data(user_id):
     portfolio = {k: v for k, v in portfolio.items() if v > 0.1}
 
     portfolio_details = {
-        "예금": savings, "주식": stocks, "부동산": real_estate,
+        "예금": savings, "주식": stocks, "펀드": fund_total, "부동산": real_estate,
         "개인/퇴직연금": private_pension, "국민연금(예상)": national_pension
     }
     
     total_variable_expense = sum(e.amount for e in asset_db.variable_expenses)
     total_monthly_spending = asset_db.fixed_expense + total_variable_expense
     
-    monthly_income = (profile.annual_earn / 12) if profile.annual_earn else 0
+    monthly_income = profile.net_monthly_income or ((profile.annual_earn / 12) if profile.annual_earn else 0)
     monthly_investment = monthly_income - total_monthly_spending if monthly_income > 0 else 0
     
     return {
@@ -168,8 +172,20 @@ def get_user_data(user_id):
         'net_assets': net_assets,
         'monthly_income': monthly_income, 
         'total_monthly_spending': total_monthly_spending,
-        'monthly_investment': monthly_investment if monthly_investment > 0 else 0
+        'monthly_investment': monthly_investment if monthly_investment > 0 else 0,
+        # 은퇴 자금으로 바로 쓸 수 있는 자산. 사는 집과 국민연금 예상액은 뺀다.
+        'financial_assets': savings + stocks + fund_total + private_pension,
     }
+
+def get_asset_classes(asset_container):
+    """비중을 조정할 수 있는 금융자산을 자산군별 금액으로 나눈다. 종목 코드가 없는 주식은 국내주식으로 본다."""
+    amounts = dict.fromkeys(planning.CLASSES, 0)
+    amounts['예금'] = asset_container.savings_amount or 0
+    for stock in asset_container.stocks:
+        amounts['해외주식' if stock.is_overseas else '국내주식'] += stock.value
+    for fund in asset_container.funds:
+        amounts[fund.asset_class] += fund.value
+    return amounts
 
 # --- Dashboard용 분석 함수들 ---
 def analyze_income_spending_ratio(user_data):
@@ -181,22 +197,37 @@ def analyze_income_spending_ratio(user_data):
     details = {'소비': spending_ratio, '저축/투자': investment_ratio}
     return {'labels': ['소비', '저축/투자'], 'values': [spending_ratio, investment_ratio], 'details': details}
 
+# 2024년 가계금융복지조사 전체 가구 평균(만원, 2023년 연간). 소득은 연령대별 자료가 이 저장소에 없어 전체 평균만 쓴다.
+ALL_HOUSEHOLD_INCOME = 7185
+ALL_HOUSEHOLD_SPENDING = 3166 + 1321  # 소비지출 + 비소비지출
+AVERAGE_SAVINGS_RATE = (1 - ALL_HOUSEHOLD_SPENDING / ALL_HOUSEHOLD_INCOME) * 100
+
+def _relative_score(mine, average):
+    """평균과 같으면 50점, 두 배면 67점, 절반이면 33점이 되는 0~100점"""
+    mine, average = max(0, mine), max(0, average)
+    return round(mine / (mine + average) * 100) if mine + average > 0 else 50
+
 def get_radar_chart_data(user_data, asset_comp, spending_comp):
-    """[대시보드용] 레이더 차트 데이터를 생성합니다."""
-    if 'error' in asset_comp or 'error' in spending_comp: 
+    """[대시보드용] 다섯 항목을 평균 50점 기준의 점수로 바꾼다."""
+    if 'error' in asset_comp or 'error' in spending_comp:
         return {'error': '평균 데이터 조회 중 오류가 발생했습니다.'}
-        
-    avg_net_assets = asset_comp['average_assets'] - asset_comp['average_loans']
-    avg_total_spending = spending_comp.get('average_total', 0)
-    avg_income = (asset_comp['average_assets'] * 0.05) / 12 if asset_comp['average_assets'] else 0
-    avg_investment = avg_income - avg_total_spending
-    if avg_investment < 0: avg_investment = 0
-    
-    return {
-        'labels': ['총자산', '순자산', '월 저축액', '월 소비액(역)'],
-        'user_data': [user_data['total_assets'], user_data['net_assets'], user_data['monthly_investment'], -user_data['total_monthly_spending']],
-        'avg_data': [asset_comp['average_assets'], avg_net_assets, avg_investment, -avg_total_spending]
-    }
+
+    avg_assets, avg_loans = asset_comp['average_assets'], asset_comp['average_loans']
+    my_debt = user_data['total_loans'] / user_data['total_assets'] * 100 if user_data['total_assets'] > 0 else (100 if user_data['total_loans'] else 0)
+    avg_debt = avg_loans / avg_assets * 100 if avg_assets else 0
+    income = user_data['monthly_income']
+    my_saving = user_data['monthly_investment'] / income * 100 if income > 0 else 0
+    my_spending, avg_spending = user_data['total_monthly_spending'], spending_comp['average_total']
+    rows = [
+        ('총자산', _relative_score(user_data['total_assets'], avg_assets), f"{user_data['total_assets']:,.0f}만원", f'{avg_assets:,.0f}만원'),
+        ('순자산', _relative_score(user_data['net_assets'], avg_assets - avg_loans), f"{user_data['net_assets']:,.0f}만원", f'{avg_assets - avg_loans:,.0f}만원'),
+        ('저축률', _relative_score(my_saving, AVERAGE_SAVINGS_RATE), f'{my_saving:.1f}%', f'{AVERAGE_SAVINGS_RATE:.1f}% (전체 가구)'),
+        # 부채와 소비는 적을수록 점수가 높다.
+        ('부채 건전성', _relative_score(avg_debt, my_debt), f'부채비율 {my_debt:.1f}%', f'부채비율 {avg_debt:.1f}%'),
+        ('소비 건전성', _relative_score(avg_spending, my_spending), f'월 {my_spending:,.0f}만원', f'월 {avg_spending:,.0f}만원'),
+    ]
+    return {'labels': [r[0] for r in rows], 'user_data': [r[1] for r in rows], 'avg_data': [50] * len(rows),
+            'user_text': [r[2] for r in rows], 'avg_text': [r[3] for r in rows]}
 
 def compare_spending(user_profile, user_assets):
     """[대시보드용] 사용자의 소비를 연령대별 평균과 비교합니다."""
@@ -274,7 +305,7 @@ def analyze_financial_health(user_id):
         debt_to_asset_ratio = (user_data['total_loans'] / user_data['total_assets'] * 100) if user_data['total_assets'] > 0 else 0
         suggestion = ""
         if debt_to_asset_ratio > 50: suggestion = f"총자산 대비 부채 비율이 {debt_to_asset_ratio:.1f}%로 다소 높은 편입니다. 추가적인 투자보다는 부채 상환 계획을 우선적으로 고려해보시는 것을 권장합니다."
-        elif user_data['monthly_investment'] > (user_data['profile'].annual_earn / 12 * 0.5): suggestion = f"월 소득 대비 저축 및 투자 가능 금액이 매우 양호합니다. 현재의 흐름을 유지하며 TIGER 미국S&P500과 같은 우량 자산에 적립식으로 투자하여 자산 증식을 가속화하는 전략을 추천합니다."
+        elif user_data['monthly_investment'] > user_data['monthly_income'] * 0.5: suggestion = "월 소득 대비 저축 및 투자 가능 금액이 매우 양호합니다. 비상자금 6개월분을 먼저 채우고, 남는 금액은 목표 기간에 맞춰 나눠 보세요."
         else: suggestion = "안정적인 재무 상태를 유지하고 계십니다. 현재 포트폴리오를 유지하며 꾸준히 자산을 관리하는 것이 좋겠습니다."
         return {"net_assets": round(user_net_assets), "quintile": user_quintile, "debt_to_asset_ratio": round(debt_to_asset_ratio, 2), "suggestion": suggestion}
     except (FileNotFoundError, IndexError) as e:
@@ -283,8 +314,8 @@ def analyze_financial_health(user_id):
 # --- Report용 분석 함수들 ---
 
 # ✅ [복원] /report 경로에서 필요한 함수
-def analyze_spending_for_report(user_id, target_amount, timeline, api_key, tuning_id):
-    """[리포트용] 소비 습관을 분석하고 AI를 통해 미래지향적 조언을 생성합니다."""
+def analyze_spending_for_report(user_id, target_amount, timeline):
+    """[리포트용] 소비를 통계와 비교하고, 목표에 필요한 지출 조정안을 계산합니다."""
     user_data = get_user_data(user_id)
     if not user_data: return {"error": "사용자 데이터를 찾을 수 없습니다."}
 
@@ -322,17 +353,19 @@ def analyze_spending_for_report(user_id, target_amount, timeline, api_key, tunin
         additional_savings_needed = required_monthly_investment - user_data['monthly_investment']
         if additional_savings_needed < 0: additional_savings_needed = 0
 
-        ai_context = {"additional_savings_needed": additional_savings_needed, "spending_details_str": spending_details_str}
-        ai_suggestion = generate_ai_report_comment('spending', ai_context, api_key, tuning_id)
+        plan_details = {category_map[k]: v for k, v in details.items()}
+        plan = planning.plan_spending(additional_savings_needed, plan_details)
+        plan.update(required=round(max(0, required_monthly_investment)), saving=round(user_data['monthly_investment']))
 
-        return convert_numpy_types({"chart_data": chart_data, "details": details, "basis": basis, "suggestion": ai_suggestion})
+        ai_context = {"additional_savings_needed": additional_savings_needed, "spending_details_str": spending_details_str}
+        return convert_numpy_types({"chart_data": chart_data, "details": details, "basis": basis, "plan": plan, "ai_context": ai_context})
 
     except Exception as e:
         return {"error": f"리포트용 소비 데이터 분석 중 오류: {e}"}
 
 # ✅ [복원] /report 경로에서 필요한 함수
-def analyze_assets_for_report(user_id, target_amount, timeline, api_key, tuning_id):
-    """[리포트용] 사용자의 미래 목표 자산을 대한민국 평균과 비교 분석하고 AI 코멘트를 생성합니다."""
+def analyze_assets_for_report(user_id, target_amount, timeline):
+    """[리포트용] 사용자의 미래 목표 자산을 대한민국 평균과 비교합니다."""
     user_data = get_user_data(user_id)
     if not user_data or not user_data['profile']: return {"error": "사용자 데이터를 찾을 수 없습니다."}
 
@@ -353,14 +386,12 @@ def analyze_assets_for_report(user_id, target_amount, timeline, api_key, tuning_
             avg_future_net_assets = avg_assets - avg_loans
 
         ai_context = {"timeline": timeline, "target_amount": target_amount, "future_age": future_age, "avg_future_net_assets": avg_future_net_assets}
-        ai_comparison_text = generate_ai_report_comment('assets', ai_context, api_key, tuning_id)
-
         chart_labels = [f"나의 {timeline}년 후 목표", f"{future_age}세 평균 순자산", "나의 현재 순자산"]
         chart_data_values = [target_amount, avg_future_net_assets, user_data['net_assets']]
 
         return convert_numpy_types({
             "comparison_chart": {"labels": chart_labels, "data": chart_data_values},
-            "comparison_text": ai_comparison_text,
+            "ai_context": ai_context,
         })
     except Exception as e:
         return {"error": f"리포트용 자산 데이터 분석 중 오류: {e}"}
@@ -400,9 +431,16 @@ def analyze_spending_item_for_report(user_id, category, api_key, tuning_id):
             "basis": spending_comparison['basis']
         }
         
-        ai_suggestion = generate_ai_report_comment('spending_item', ai_context, api_key, tuning_id)
-        
-        return {"suggestion": ai_suggestion}
+        diff = user_amount - avg_amount
+        summary = f"월 {user_amount:,}만원으로 {spending_comparison['basis']} 평균({avg_amount:,}만원)"
+        if diff > 0:
+            summary += f"보다 {diff:,}만원 많습니다. 평균까지 줄이면 1년에 {diff * 12:,}만원을 더 모을 수 있습니다."
+        else:
+            summary += f"보다 {-diff:,}만원 적습니다." if diff else "과 같습니다."
+        if api_key and tuning_id:
+            summary += "\n\n" + generate_ai_report_comment('spending_item', ai_context, api_key, tuning_id)
+
+        return {"suggestion": summary}
 
     except Exception as e:
         return {"error": f"'{category}' 항목 분석 중 오류 발생: {e}"}
@@ -466,12 +504,9 @@ def analyze_financial_health_score(user_id):
 
 
 # --- Report2용 고도화된 분석 함수들 ---
-def analyze_portfolio_for_report(user_id, api_key, tuning_id):
-    """[Report2용] 사용자의 투자 성향과 포트폴리오를 기반으로 AI 분석 코멘트를 생성합니다."""
+def build_portfolio_context(user_id):
+    """[Report2용] 포트폴리오 조정 의견을 AI에 물을 때 넘길 값"""
     investor_profile_data = analyze_investor_profile(user_id)
-    if 'error' in investor_profile_data:
-        return {"error": investor_profile_data['error']}
-
     profile_name = investor_profile_data.get('name', '알 수 없음')
     current_portfolio_str = ", ".join([f"{k}: {v:.1f}%" for k, v in investor_profile_data.get('current_portfolio', {}).items()])
     recommended_portfolio_str = ", ".join([f"{k}: {v}%" for k, v in investor_profile_data.get('portfolio', {}).items()])
@@ -484,69 +519,68 @@ def analyze_portfolio_for_report(user_id, api_key, tuning_id):
     else:
         goal = "적극적인 자산 증식"
 
-    context = {
+    return {
         "investor_profile": profile_name,
         "current_portfolio": current_portfolio_str,
         "recommended_portfolio": recommended_portfolio_str,
         "goal": goal
     }
-    
-    ai_comment = generate_ai_report_comment('portfolio', context, api_key, tuning_id)
-    return {"comment": ai_comment}
 
 def fetch_economic_data():
-    """기본 경제 데이터 시뮬레이션 (부동산, 연금 수익률 추가)"""
+    """시뮬레이션 기본 가정. 사용자가 화면에서 바꿀 수 있다."""
     return {
         'base_rate': 0.035, 'inflation_rate': 0.02, 
         'expected_stock_return': 0.08, 'bond_return': 0.04,
         'real_estate_return': 0.04, 'pension_return': 0.06
     }
 
-def simulate_future_assets_advanced(user_id, years=30):
+DEFAULT_RETIRE_AGE = 65
+DEFAULT_PENSION_INCOME = 2000  # 은퇴 설계를 저장하지 않았을 때 쓰는 연간 연금 수입(만원)
+
+def simulate_future_assets_advanced(user_id, years=30, return_shift=0, inflation=None):
+    """지금 구성과 저축을 유지할 때의 순자산. return_shift는 수익률 가정을 더하거나 빼는 값(0.02 = 2%p)."""
     user_data = get_user_data(user_id)
     if not user_data: return {"error": "User data not found"}
-    
-    eco_data = fetch_economic_data()
-    inflation_rate = eco_data['inflation_rate']
-    income_growth_rate = {'20s': 0.07, '30s': 0.05, '40s': 0.03, '50s': 0.01, '60s+': -0.02}
-    pension_income_per_year = 2000
-    age = user_data['profile'].age
-    current_annual_earn = user_data['profile'].annual_earn
-    current_monthly_spending = user_data['total_monthly_spending']
-    
-    portfolio = user_data['portfolio']
-    expected_return = (
-        (portfolio.get('예금', 0) / 100 * eco_data['base_rate']) +
-        (portfolio.get('주식', 0) / 100 * eco_data['expected_stock_return']) +
-        (portfolio.get('부동산', 0) / 100 * eco_data['real_estate_return']) +
-        (portfolio.get('개인/퇴직연금', 0) / 100 * eco_data['pension_return'])
-    )
 
-    future_assets_over_time = []
-    current_net_assets = user_data['net_assets']
-    is_working = True
-    events = []
+    eco_data = fetch_economic_data()
+    inflation_rate = eco_data['inflation_rate'] if inflation is None else inflation
+    income_growth_rate = {'20s': 0.07, '30s': 0.05, '40s': 0.03, '50s': 0.01, '60s+': -0.02}
+    profile = user_data['profile']
+    plan = (profile.plan_inputs or {}).get('retirement', {})
+    retire_age = plan.get('retire_age', DEFAULT_RETIRE_AGE)
+    pension_income = plan['national_pension'] * 12 if 'national_pension' in plan else DEFAULT_PENSION_INCOME
+    pension_age = planning.pension_start_age(date.today().year - profile.age)
+    age = profile.age
+    annual_income = user_data['monthly_income'] * 12
+    monthly_spending = user_data['total_monthly_spending']
+
+    portfolio = user_data['portfolio']
+    rates = {'예금': eco_data['base_rate'], '주식': eco_data['expected_stock_return'], '펀드': eco_data['expected_stock_return'],
+             '부동산': eco_data['real_estate_return'], '개인/퇴직연금': eco_data['pension_return']}
+    expected_return = sum(portfolio.get(k, 0) / 100 * max(0, r + return_shift) for k, r in rates.items())
+
+    assets, events = [], []
+    net_assets = user_data['net_assets']
     for i in range(years + 1):
-        future_assets_over_time.append(round(current_net_assets))
         current_age = age + i
-        if i == 0: events.append({'year': i, 'age': current_age, 'label': '현재', 'value': current_net_assets})
-        if current_age == 45 and '소득 정점기' not in [e['label'] for e in events]: events.append({'year': i, 'age': current_age, 'label': '소득 정점기', 'value': current_net_assets})
-        if current_age == 65 and '은퇴' not in [e['label'] for e in events]: events.append({'year': i, 'age': current_age, 'label': '은퇴', 'value': current_net_assets})
-        if i == years: break
-        if current_age >= 65 and is_working:
-            is_working = False
-            current_annual_earn = pension_income_per_year
-        if is_working:
-            age_group = f"{current_age // 10 * 10}s" if current_age < 60 else "60s+"
-            growth_rate = income_growth_rate.get(age_group, 0.0)
-            current_annual_earn *= (1 + growth_rate)
-        current_monthly_spending *= (1 + inflation_rate)
-        monthly_investment = (current_annual_earn / 12) - current_monthly_spending
+        assets.append(round(net_assets))
+        if i == 0: events.append({'year': i, 'age': current_age, 'label': '현재', 'value': net_assets})
+        if current_age == 45: events.append({'year': i, 'age': current_age, 'label': '소득 정점기', 'value': net_assets})
+        if current_age == retire_age: events.append({'year': i, 'age': current_age, 'label': '은퇴', 'value': net_assets})
+        if current_age < retire_age:
+            income = annual_income
+            age_group = f"{max(20, current_age // 10 * 10)}s" if current_age < 60 else "60s+"
+            annual_income *= 1 + income_growth_rate[age_group]
+        else:
+            # 국민연금은 물가에 맞춰 오른다.
+            income = pension_income * (1 + inflation_rate) ** i if current_age >= pension_age else 0
         # 지출이 소득보다 많은 해(주로 은퇴 후)에는 모아 둔 자산이 줄어든다.
-        current_net_assets += monthly_investment * 12
-        if current_net_assets > 0:
-            current_net_assets *= (1 + expected_return)
-    return {'labels': [f"{age+i}세" for i in range(years + 1)], 'assets': future_assets_over_time, 'events': events}
+        net_assets += income - monthly_spending * 12
+        monthly_spending *= 1 + inflation_rate
+        if net_assets > 0:
+            net_assets *= 1 + expected_return
+    return {'labels': [f"{age+i}세" for i in range(years + 1)], 'assets': assets, 'events': events,
+            'expected_return': round(expected_return * 100, 1), 'inflation': round(inflation_rate * 100, 1)}
 
 def analyze_investor_profile(user_id):
     user_data = get_user_data(user_id)
@@ -563,6 +597,12 @@ def analyze_investor_profile(user_id):
     if investment_ratio > 40: score += 30
     elif investment_ratio > 20: score += 15
     
+    based_on = '나이, 부채비율, 저축률'
+    if user_data['profile'].risk_score is not None:
+        # 감당할 여력(재무 상태)과 감수할 의사(문답) 중 낮은 쪽을 따른다. 재무 상태 점수는 80점이 최고라 100점으로 늘린다.
+        score = min(round(score / 80 * 100), user_data['profile'].risk_score)
+        based_on = '재무 상태와 투자 성향 문답'
+
     current_portfolio = user_data['portfolio']
 
     profiles = {
@@ -573,50 +613,8 @@ def analyze_investor_profile(user_id):
         '공격투자형': {'min': 80, 'desc': '고위험/고수익을 목표로 기술주, 신흥국 등 변동성이 큰 자산에 집중 투자합니다.', 'portfolio': {'성장주': 40, '해외주식': 40, '대체투자': 20}},
         '초고위험 투자형': {'min': 100, 'desc': '최고의 수익을 위해 극심한 위험도 감수하며, 파생상품 등 초고위험 자산에 투자합니다.', 'portfolio': {'해외주식': 50, '대체투자': 50}}
     }
-    user_profile = profiles['안정형']
     for name, data in profiles.items():
         if score >= data['min']:
             user_profile = {'name': name, 'description': data['desc'], 'portfolio': data['portfolio']}
-    user_profile['current_portfolio'] = current_portfolio
+    user_profile.update(current_portfolio=current_portfolio, score=score, based_on=based_on)
     return user_profile
-
-def get_financial_products_advanced(investor_profile):
-    profile_name = investor_profile.get('name', '안정형')
-    stock_tickers = {
-        '안정형': {'안정배당주': '삼성전자(005930.KS)'}, '안정추구형': {'가치주': '현대차(005380.KS)'},
-        '위험중립형': {'성장주': 'NAVER(035420.KS)', '해외주식': 'SPY'}, '적극투자형': {'성장주': 'TIGER 2차전지소재Fn(462010.KS)', '해외주식': 'QQQ'},
-        '공격투자형': {'해외주식': 'TSLA', '대체투자': 'ARKK'}, '초고위험 투자형': {'해외주식': 'NVDL', '대체투자': 'SOXL'}
-    }
-    other_products = {
-        '안정형': [{'type': '채권', 'name': 'KODEX 국고채3년', 'desc': '대한민국 국채에 투자하여 안정성이 매우 높은 채권 ETF입니다.'}, {'type': '예금', 'name': '파킹통장', 'desc': '하루만 맡겨도 약정된 이자를 지급하는 수시입출금식 예금입니다.'}],
-        '안정추구형': [{'type': '채권', 'name': 'TIGER 24-10 회사채(A+이상)액티브', 'desc': '신용등급 A+ 이상 우량 회사채에 투자하는 존속기한형 ETF입니다.'}, {'type': '리츠', 'name': '맥쿼리인프라', 'desc': '국내 사회기반시설에 투자하여 안정적인 배당 수익을 추구하는 펀드입니다.'}],
-        '위험중립형': [{'type': '부동산', 'name': '카사(Kasa) 건물 지분 투자', 'desc': '소액으로 상업용 빌딩의 지분을 소유하고 임대수익과 시세차익을 기대할 수 있습니다.'}, {'type': '원자재', 'name': '금 ETF(GLD)', 'desc': '대표적인 안전자산인 금에 간편하게 투자할 수 있는 ETF입니다.'}],
-        '적극투자형': [{'type': 'ELS/DLS', 'name': 'KOSPI200/S&P500 기초 ELS', 'desc': '두 지수가 일정 수준 이하로 하락하지 않으면 약정된 수익을 지급하는 중위험/중수익 상품입니다.'}, {'type': '신흥국', 'name': 'TIGER 인도니프티50', 'desc': '인도 시장을 대표하는 50개 기업에 투자하는 ETF입니다.'}],
-        '공격투자형': [{'type': '가상자산', 'name': '비트코인 현물 ETF (IBIT)', 'desc': '미국 증시에 상장되어 비트코인에 간접 투자할 수 있는 ETF입니다.'}, {'type': '테마 ETF', 'name': 'TIGER KRX BBIG K-뉴딜', 'desc': '바이오, 배터리, 인터넷, 게임 등 한국의 성장 산업에 투자합니다.'}],
-        '초고위험 투자형': [{'type': '선물', 'name': 'TQQQ (ProShares UltraPro QQQ)', 'desc': '나스닥 100 지수의 일일 수익률을 3배로 추종하는 초고위험 레버리지 ETF입니다.'}, {'type': '가상자산', 'name': '이더리움(ETH)', 'desc': '스마트 계약 기능을 갖춘 대표적인 알트코인입니다.'}]
-    }
-    mirae_asset_products = {
-        '안정형': [{'type': 'TDF', 'name': '미래에셋전략배분TDF2030', 'desc': '은퇴 시점에 맞춰 자동으로 자산을 배분하는 연금형 펀드입니다.'}, {'type': '채권펀드', 'name': '미래에셋솔로몬중장기채권', 'desc': '국공채 및 우량 회사채에 투자하여 안정적인 이자수익을 추구합니다.'}],
-        '안정추구형': [{'type': 'TDF', 'name': '미래에셋전략배분TDF2035', 'desc': '안정적인 글로벌 자산배분 기반의 은퇴 준비 펀드입니다.'}, {'type': '글로벌채권', 'name': '미래에셋글로벌다이나믹플러스', 'desc': '전 세계 다양한 채권에 분산 투자하여 안정성을 높인 펀드입니다.'}],
-        '위험중립형': [{'type': 'EMP', 'name': '미래에셋미국인덱스EMP', 'desc': '미국 대표지수 S&P500을 추종하는 ETF에 분산투자합니다.'}, {'type': '글로벌펀드', 'name': '미래에셋G2이노베이터', 'desc': '미국과 중국의 혁신 성장 기업에 동시에 투자하는 펀드입니다.'}],
-        '적극투자형': [{'type': '해외주식펀드', 'name': '미래에셋인디아디스커버리', 'desc': '높은 성장 잠재력을 가진 인도 대형주에 투자합니다.'}, {'type': '섹터펀드', 'name': 'TIGER Fn반도체TOP10', 'desc': '국내 반도체 산업의 핵심 10개 기업에 집중 투자하는 ETF입니다.'}],
-        '공격투자형': [{'type': '해외주식펀드', 'name': '미래에셋차이나그로스', 'desc': '글로벌 경쟁력을 갖춘 중국 성장 기업에 집중 투자합니다.'}, {'type': '테마 ETF', 'name': 'TIGER 글로벌AI&로보틱스', 'desc': '전 세계 인공지능 및 로봇 관련 기업에 투자하는 ETF입니다.'}],
-        '초고위험 투자형': [{'type': '섹터펀드', 'name': 'TIGER KRX2차전지K-뉴딜', 'desc': '국내 2차전지 산업 핵심 기업에 집중 투자하는 ETF입니다.'}, {'type': '레버리지', 'name': 'TIGER 미국필라델피아반도체레버리지', 'desc': '미국 필라델피아 반도체 지수의 일일 수익률을 2배로 추종합니다.'}]
-    }
-    stocks = []
-    for category, ticker_str in stock_tickers.get(profile_name, {}).items():
-        name = ticker_str
-        symbol = ticker_str
-        try:
-            if '(' in ticker_str and ')' in ticker_str:
-                name, symbol = ticker_str.split('(')
-                symbol = symbol.replace(')', '')
-            else:
-                symbol = ticker_str
-            stock_info = yf.Ticker(symbol).info
-            display_name = stock_info.get('shortName', stock_info.get('longName', name))
-            stocks.append({'category': category, 'name': display_name, 'symbol': symbol, 'price': stock_info.get('currentPrice', stock_info.get('previousClose', 'N/A')), 'currency': '$' if stock_info.get('currency') == 'USD' else '₩', 'summary': stock_info.get('longBusinessSummary', '상세 정보 없음')[:150] + "..."})
-        except Exception as e:
-            print(f"Ticker 정보 조회 실패: {ticker_str} ({e})")
-            stocks.append({'category': category, 'name': name, 'symbol': symbol, 'price': 'N/A', 'summary': '정보 조회 중 오류가 발생했습니다.'})
-    return {'stocks': stocks, 'others': other_products.get(profile_name, []), 'mirae_asset': mirae_asset_products.get(profile_name, [])}

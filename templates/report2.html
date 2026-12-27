@@ -1,36 +1,48 @@
 {% extends 'base.html' %}
 {% block title %}초개인화 자산 성장 리포트{% endblock %}
+{% block head %}<script src="{{ url_for('static', filename='vendor/chartjs-plugin-annotation.min.js') }}"></script>{% endblock %}
 
 {% block content %}
-<script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-plugin-annotation/1.4.0/chartjs-plugin-annotation.min.js"></script>
-
-<div id="detailModal" class="modal">
-    <div class="modal-content">
-        <span class="close-button">&times;</span>
-        <h2 id="modalTitle">AI 분석 결과</h2>
-        <div id="modalBody">
-            <div class="loader"></div>
-        </div>
-    </div>
-</div>
+{% include '_modal.html' %}
 
 <div class="report-container">
     <h1>{{ g.user.username }}님을 위한 초개인화 자산 성장 리포트 🧠</h1>
     <p class="subtitle">나의 생애주기와 투자 성향까지 고려한 AI의 입체적인 금융 솔루션입니다.</p>
 
-    <div class="report-section">
+    <div class="report-section reveal" id="profile">
         <h2>📊 나의 투자 성향 분석</h2>
         <div class="profile-card">
             <div class="profile-title">
-                AI가 분석한 나의 투자 성향은 <span class="highlight">{{ investor_profile.name }}</span> 입니다.
+                나의 투자 성향은 <span class="highlight">{{ investor_profile.name }}</span> 입니다.
             </div>
             <p class="profile-description">{{ investor_profile.description }}</p>
+            <p class="note" style="text-align:center">기준: {{ investor_profile.based_on }} · {{ investor_profile.score }}점</p>
         </div>
+        <details class="survey" {% if g.user.profile.risk_score is none %}open{% endif %}>
+            <summary>{{ '투자 성향 문답 다시 하기' if g.user.profile.risk_score is not none else '문답 5개로 더 정확하게 알아보기' }}</summary>
+            <form method="post" action="{{ url_for('save_survey') }}">
+                <p class="note" style="text-align:left">감당할 여력(재무 상태)과 감수할 의사(문답) 중 낮은 쪽을 따릅니다.</p>
+                {% for question, options in [
+                    ('투자한 돈이 1년 만에 20% 줄었다면?', ['모두 판다', '절반쯤 판다', '그대로 둔다', '더 산다']),
+                    ('투자할 돈을 언제까지 쓰지 않을 수 있나요?', ['1년 안에 써야 한다', '1~3년', '3~10년', '10년 이상']),
+                    ('투자해 본 상품은 어디까지인가요?', ['예금·적금', '채권·채권형 펀드', '주식형 펀드·ETF', '개별 주식·파생상품']),
+                    ('원하는 수익과 감당할 손실은?', ['손실 없이 예금 이자만큼', '5% 손실까지 감수', '15% 손실까지 감수', '30% 넘는 손실도 감수']),
+                    ('갑자기 큰돈이 필요할 때 쓸 비상자금은?', ['없다', '1~2개월 생활비', '3~5개월 생활비', '6개월 이상 생활비']),
+                ] %}
+                {% set number = loop.index %}
+                <fieldset>
+                    <legend>{{ number }}. {{ question }}</legend>
+                    <div class="options">{% for option in options %}<label><input type="radio" name="q{{ number }}" value="{{ loop.index }}" required><span>{{ option }}</span></label>{% endfor %}</div>
+                </fieldset>
+                {% endfor %}
+                <button type="submit" class="btn-primary">결과 반영하기</button>
+            </form>
+        </details>
     </div>
 
-    <div class="report-section">
+    <div class="report-section reveal">
         <h2>⚖️ 맞춤형 자산 배분(포트폴리오) 제안</h2>
-        <p>진단된 투자 성향과 현재 자산(가상 부동산/연금 포함)을 비교하여, 다음과 같은 포트폴리오 조정을 제안합니다. <strong>(추천 포트폴리오 그래프 항목 클릭 시 AI 분석 제공)</strong></p>
+        <p>진단된 투자 성향과 현재 자산(부동산/연금 포함)을 비교합니다. <strong>(추천 포트폴리오 그래프 항목 클릭 시 AI 분석 제공)</strong></p>
         
         <div class="portfolio-container">
             <div class="portfolio-chart-box">
@@ -49,198 +61,92 @@
 
         <div class="recommendation-box">
             <h4>AI의 포트폴리오 조정 제안</h4>
-            <p>{{ portfolio_analysis.comment }}</p>
+            <p class="skeleton" id="portfolioComment">AI 의견을 불러오는 중입니다.</p>
         </div>
     </div>
     
-    <div class="report-section">
-        <h2>🎁 추천 금융상품 포트폴리오</h2>
-        <p>제안된 포트폴리오를 구성할 수 있는 금융상품 예시입니다. <strong>(각 박스 클릭 시 AI의 추천 이유 분석 제공)</strong></p>
-        <div class="product-container">
-            <div id="stock-box" class="product-box clickable">
-                <h3>📈 주식 종목</h3>
-                {% if financial_products.stocks %}
-                    {% for product in financial_products.stocks %}
-                    <div class="product-item">
-                        <div class="product-header">
-                            <span class="category-badge">{{ product.category }}</span>
-                            <h4>{{ product.name }} ({{ product.symbol }})</h4>
-                        </div>
-                        <p class="price">현재가: {% if product.price != 'N/A' %}{{ product.currency }}{{ ('%.2f' if product.currency == '$' else '%.0f') | format(product.price) }}{% else %}N/A{% endif %}</p>
-                        <p class="summary">{{ product.summary }}</p>
-                    </div>
+    <div class="report-section reveal" id="whatif">
+        <h2>🎛️ 비중 바꿔 보기</h2>
+        <p>금융자산의 비중을 움직이면 기대수익률과 변동성, 10년 뒤 금액이 바로 바뀝니다. 매달 {{ monthly_saving | number_format }}만원을 같은 비중으로 더한다고 봅니다.</p>
+        {% if class_amounts.values() | sum > 0 %}
+        <div class="whatif">
+            <div id="sliders">
+                {% for name in class_amounts %}
+                <div class="slider">
+                    <label for="w{{ loop.index }}">{{ name }}</label>
+                    <input type="range" id="w{{ loop.index }}" data-class="{{ name }}" min="0" max="100" step="1">
+                    <output></output>
+                    <label class="rate">연 <input type="number" data-rate="{{ name }}" min="0" max="30" step="0.1" value="{{ default_returns[name] }}" aria-label="{{ name }} 기대수익률">%</label>
+                </div>
+                {% endfor %}
+                <button type="button" class="btn btn-line" id="resetWeights">지금 비중으로 되돌리기</button>
+            </div>
+            <table class="compare">
+                <thead><tr><th></th><th>지금</th><th>바꾼 비중</th></tr></thead>
+                <tbody>
+                    {% for key, label in [('return', '기대수익률'), ('volatility', '변동성'), ('future', '10년 뒤')] %}
+                    <tr><th>{{ label }}</th><td data-before="{{ key }}">-</td><td data-after="{{ key }}">-</td></tr>
                     {% endfor %}
-                {% else %}
-                    <p>추천 주식 종목이 없습니다.</p>
-                {% endif %}
-            </div>
-            <div id="other-box" class="product-box clickable">
-                <h3>💰 기타 금융 상품</h3>
-                {% for product in financial_products.others %}
-                <div class="product-item">
-                    <div class="product-header">
-                        <span class="category-badge">{{ product.type }}</span>
-                        <h4>{{ product.name }}</h4>
-                    </div>
-                    <p class="summary">{{ product.desc }}</p>
-                </div>
-                {% endfor %}
-            </div>
-            <div id="mirae-box" class="product-box clickable">
-                <h3>🏢 미래에셋증권 추천</h3>
-                 {% for product in financial_products.mirae_asset %}
-                <div class="product-item">
-                    <div class="product-header">
-                        <span class="category-badge">{{ product.type }}</span>
-                        <h4>{{ product.name }}</h4>
-                    </div>
-                    <p class="summary">{{ product.desc }}</p>
-                </div>
-                {% endfor %}
-            </div>
+                </tbody>
+            </table>
         </div>
+        <p class="note" id="whatifError" role="status"></p>
+        <p class="note">기대수익률은 바꿀 수 있는 가정입니다. 변동성은 {{ history.period }} 월별 가격(KODEX 국고채3년, KODEX 200, SPY, GLD, 해외 자산은 원화 환산)으로 구했습니다. 변동성이 15%라면 한 해 수익률이 평균보다 15%p쯤 높거나 낮은 해가 흔하다는 뜻입니다.</p>
+        {% else %}
+        <p class="recommendation">예적금이나 주식, 펀드를 입력하면 비중을 바꿔 볼 수 있습니다. <a href="{{ url_for('form2') }}">자산 입력하기</a></p>
+        {% endif %}
     </div>
 
-    <div class="report-section">
+    <div class="report-section reveal" id="products">
+        <h2>🎁 금융상품 포트폴리오 예시</h2>
+        <p>위 배분을 구성할 때 비교해 볼 수 있는 상품 예시입니다. 가입을 권하는 것은 아닙니다. <strong>(각 박스의 버튼을 누르면 AI 설명 제공)</strong></p>
+        <div class="product-container">
+            {% for title, classes in [('📈 주식형', ['국내주식', '해외주식']), ('💰 채권·예금·기타', ['국내채권', '예금', '부동산', '금'])] %}
+            <div class="product-box">
+                <h3>{{ title }}</h3>
+                {% for product in products if product.asset_class in classes %}
+                <div class="product-item">
+                    <div class="product-header"><span class="category-badge">{{ product.type }}</span><h4>{{ product.name }}</h4></div>
+                    {% if product.ticker %}<p class="price" data-ticker="{{ product.ticker }}">시세 확인 중</p>{% endif %}
+                    <p class="summary">{{ product.desc }}</p>
+                </div>
+                {% else %}<p class="note">이 성향의 배분에는 들어 있지 않습니다.</p>{% endfor %}
+                <button type="button" class="btn btn-line ask-products">AI에게 특징 물어보기</button>
+            </div>
+            {% endfor %}
+            <div class="product-box" id="bankBox">
+                <h3>🏦 은행 예금·적금 금리</h3>
+                <div class="bank-filter">
+                    <select id="bankKind" aria-label="상품 종류"><option value="deposit">정기예금</option><option value="saving">적금</option></select>
+                    <select id="bankMonths" aria-label="기간"><option value="6">6개월</option><option value="12" selected>12개월</option><option value="24">24개월</option><option value="36">36개월</option></select>
+                </div>
+                <div id="bankList"></div>
+                <p class="note">출처: <a href="https://finlife.fss.or.kr" target="_blank" rel="noopener">금융감독원 금융상품한눈에</a></p>
+            </div>
+        </div>
+
+        <h3>금융상품 찾기</h3>
+        <form id="productSearch" class="search-form">
+            <select name="horizon" aria-label="기간"><option value="">기간 전체</option><option>단기</option><option>중기</option><option>장기</option></select>
+            <select name="risk" aria-label="위험"><option value="">위험 전체</option><option>저위험</option><option>중위험</option><option>고위험</option></select>
+            <input type="search" name="keyword" placeholder="미국, 배당, 채권, 금..." aria-label="키워드">
+        </form>
+        <div id="searchResults" class="search-results" aria-live="polite"></div>
+    </div>
+
+    <div class="report-section reveal">
         <h2>📈 30년 후 내 자산 시뮬레이션 (생애주기 반영)</h2>
         <p>연령대별 소득 변화, 물가 상승, 은퇴 후 연금 수령까지 모두 고려한 30년 후 예상 순자산 변화 추이입니다. <strong>(그래프 포인트 클릭 시 AI 분석 제공)</strong></p>
+        <div class="sim-controls">
+            <label>수익률 가정 <input type="range" id="simShift" min="-3" max="3" step="0.5" value="0"><output id="simShiftText">연 {{ simulation_data.expected_return }}%</output></label>
+            <label>물가 상승률 <input type="range" id="simInflation" min="0" max="6" step="0.5" value="{{ simulation_data.inflation }}"><output id="simInflationText">{{ simulation_data.inflation }}%</output></label>
+        </div>
         <div class="chart-container" style="height: 400px;">
             <canvas id="simulationChart"></canvas>
         </div>
+        <p class="note">옅은 띠는 수익률이 가정보다 2%p 낮거나 높을 때입니다. 은퇴 나이와 국민연금은 <a href="{{ url_for('show_planner') }}">은퇴·세금</a> 화면에 저장한 값을 씁니다. 저장한 값이 없으면 65세 은퇴, 연 2,000만원으로 봅니다.</p>
     </div>
 </div>
-
-<script>
-    // 모달 및 AI 분석 API 호출 스크립트
-    const modal = document.getElementById('detailModal');
-    const modalTitle = document.getElementById('modalTitle');
-    const modalBody = document.getElementById('modalBody');
-    const closeButton = document.querySelector('.close-button');
-
-    closeButton.onclick = () => { modal.style.display = 'none'; }
-    window.onclick = (event) => {
-        if (event.target == modal) {
-            modal.style.display = 'none';
-        }
-    }
-
-    async function askAI(prompt) {
-        modalTitle.innerText = "AI 분석 중...";
-        modalBody.innerHTML = '<div class="loader"></div>';
-        modal.style.display = 'block';
-
-        try {
-            const response = await fetch('/api/ask_clova_for_report', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ prompt: prompt })
-            });
-            if (!response.ok) throw new Error('AI 서버 응답 오류');
-            const data = await response.json();
-            modalTitle.innerText = "AI 분석 결과";
-            modalBody.textContent = data.reply;
-            modalBody.style.whiteSpace = 'pre-line';
-        } catch (error) {
-            modalTitle.innerText = "오류";
-            modalBody.innerHTML = "AI 분석 결과를 가져오는 데 실패했습니다.";
-        }
-    }
-
-    // 1. 맞춤형 자산 배분 포트폴리오 차트
-    const investorProfile = {{ investor_profile | tojson }};
-    const recommendedPortfolioData = investorProfile.portfolio;
-    const currentPortfolioData = investorProfile.current_portfolio;
-    const portfolioColors = ['#007bff', '#28a745', '#ffc107', '#dc3545', '#17a2b8', '#6f42c1'];
-
-    new Chart(document.getElementById('currentPortfolioChart'), {
-        type: 'doughnut',
-        data: { labels: Object.keys(currentPortfolioData), datasets: [{ data: Object.values(currentPortfolioData), backgroundColor: portfolioColors }] },
-        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
-    });
-
-    const recommendedPortfolioChart = new Chart(document.getElementById('recommendedPortfolioChart'), {
-        type: 'doughnut',
-        data: { labels: Object.keys(recommendedPortfolioData), datasets: [{ data: Object.values(recommendedPortfolioData), backgroundColor: portfolioColors }] },
-        options: { 
-            responsive: true, maintainAspectRatio: false, 
-            plugins: { legend: { position: 'bottom' } },
-            onClick: (event, elements) => {
-                const chart = event.chart;
-                const points = chart.getElementsAtEventForMode(event, 'nearest', { intersect: true }, true);
-                if (points.length) {
-                    const i = points[0].index;
-                    const label = chart.data.labels[i];
-                    const value = chart.data.datasets[0].data[i];
-                    const prompt = `저의 투자성향은 '${investorProfile.name}'입니다. 추천 포트폴리오에서 '${label}' 항목에 ${value}%를 할당한 이유와, 이 자산에 투자할 때의 핵심 전략을 구체적으로 알려주세요.`;
-                    askAI(prompt);
-                }
-            }
-        }
-    });
-
-    // 2. 추천 금융상품 박스 클릭 이벤트
-    document.getElementById('stock-box').addEventListener('click', () => {
-        const productNames = Array.from(document.querySelectorAll('#stock-box h4')).map(h => h.innerText).join(', ');
-        const prompt = `저의 투자성향은 '${investorProfile.name}'입니다. 추천 주식 종목으로 ${productNames} 등을 제시한 이유를 설명해주세요. 각 종목의 특징과 함께 어떤 투자 관점에서 접근해야 하는지 알려주세요.`;
-        askAI(prompt);
-    });
-    document.getElementById('other-box').addEventListener('click', () => {
-        const productNames = Array.from(document.querySelectorAll('#other-box h4')).map(h => h.innerText).join(', ');
-        const prompt = `저의 투자성향은 '${investorProfile.name}'입니다. 추천 기타 금융상품으로 ${productNames} 등을 제시한 이유를 설명해주세요. 각 상품의 장단점과 투자 시 유의사항을 포함해서 알려주세요.`;
-        askAI(prompt);
-    });
-    document.getElementById('mirae-box').addEventListener('click', () => {
-        const productNames = Array.from(document.querySelectorAll('#mirae-box h4')).map(h => h.innerText).join(', ');
-        const prompt = `저의 투자성향은 '${investorProfile.name}'입니다. 미래에셋증권 추천 상품으로 ${productNames} 등을 제시한 이유를 설명해주세요. 각 상품이 저의 투자 목표에 어떻게 부합하는지 알려주세요.`;
-        askAI(prompt);
-    });
-
-    // 3. 미래 자산 시뮬레이션 차트
-    const simData = {{ simulation_data | tojson }};
-    const annotations = {};
-    simData.events.forEach(event => {
-        // 그래프는 5년 간격이므로 그 사이의 해는 두 점 사이에 표시한다.
-        const yearIndex = event.year / simData.step;
-        if (yearIndex <= simData.labels.length - 1) {
-             annotations[`line${event.year}`] = {
-                type: 'line', xMin: yearIndex, xMax: yearIndex,
-                borderColor: 'rgba(220, 53, 69, 0.7)', borderWidth: 2, borderDash: [6, 6],
-                label: { content: `${event.label} (${event.age}세)`, enabled: true, position: 'start', backgroundColor: 'rgba(220, 53, 69, 0.7)', font: { weight: 'bold' }, yAdjust: -10 }
-            }
-        }
-    });
-
-    const simulationChart = new Chart(document.getElementById('simulationChart'), {
-        type: 'line',
-        data: {
-            labels: simData.labels,
-            datasets: [{
-                label: '예상 순자산 (만원)',
-                data: simData.assets,
-                borderColor: '#28a745',
-                backgroundColor: 'rgba(40, 167, 69, 0.1)',
-                fill: true,
-                tension: 0.2
-            }]
-        },
-        options: {
-            responsive: true, maintainAspectRatio: false,
-            scales: { y: { beginAtZero: true, ticks: { callback: value => (value/10000).toFixed(1) + '억원' } } },
-            plugins: { annotation: { annotations: annotations } },
-            onClick: (event, elements) => {
-                const chart = event.chart;
-                const points = chart.getElementsAtEventForMode(event, 'nearest', { intersect: true }, true);
-                if (points.length) {
-                    const i = points[0].index;
-                    const ageLabel = chart.data.labels[i];
-                    const assetValue = chart.data.datasets[0].data[i];
-                    const prompt = `현재 저의 나이는 {{ g.user.profile.age }}세이고 투자성향은 '${investorProfile.name}'입니다. 미래 자산 시뮬레이션 결과, ${ageLabel}에 예상 자산이 ${assetValue.toLocaleString()}만원이 될 것으로 보입니다. 이 시기에 가장 추천하는 자산 관리 전략은 무엇인가요? 사회초년생, 중장년, 은퇴 준비 등 생애주기적 관점을 고려하여 구체적으로 설명해주세요.`;
-                    askAI(prompt);
-                }
-            }
-        }
-    });
-</script>
 
 <style>
     .report-container { max-width: 1100px; margin: 2rem auto; }
@@ -262,7 +168,7 @@
     }
     .portfolio-chart-box {
         flex: 1;
-        min-width: 300px;
+        min-width: min(100%, 260px);
         text-align: center;
     }
     .chart-container { position: relative; width: 100%; }
@@ -280,9 +186,8 @@
         color: #0056b3;
     }
     
-    .product-container { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; }
+    .product-container { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; }
     .product-box { border: 1px solid #dee2e6; border-radius: 8px; padding: 1.5rem; transition: all 0.2s ease-in-out; }
-    .product-box.clickable:hover { cursor: pointer; box-shadow: 0 8px 20px rgba(0,0,0,0.12); transform: translateY(-5px); }
     .product-box h3 { margin-top: 0; text-align: center; border-bottom: 1px solid #eee; padding-bottom: 10px; margin-bottom: 1rem; }
     .product-item { margin-bottom: 1.5rem; }
     .product-header { display: flex; align-items: center; gap: 10px; margin-bottom: 0.5rem; }
@@ -291,17 +196,275 @@
     .price { font-size: 1em; font-weight: bold; color: #007bff; margin: 0.5rem 0; }
     .summary { font-size: 0.9em; color: #495057; line-height: 1.5; }
     
-    .modal { display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; overflow: auto; background-color: rgba(0,0,0,0.6); }
-    .modal-content { background-color: #fefefe; margin: 10% auto; padding: 25px; border: 1px solid #888; width: 80%; max-width: 600px; border-radius: 8px; box-shadow: 0 5px 15px rgba(0,0,0,0.3); position: relative; }
-    .close-button { color: #aaa; position: absolute; top: 10px; right: 20px; font-size: 28px; font-weight: bold; cursor: pointer; }
-    .close-button:hover, .close-button:focus { color: black; }
-    #modalTitle { margin-top: 0; color: #007bff; }
-    #modalBody { line-height: 1.6; max-height: 60vh; overflow-y: auto; }
-    .loader { border: 5px solid #f3f3f3; border-radius: 50%; border-top: 5px solid #3498db; width: 40px; height: 40px; animation: spin 1s linear infinite; margin: 20px auto; }
-    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    .survey { margin-top: 1.25rem; border: 1px solid var(--line); border-radius: 8px; padding: 0 1.25rem; }
+    .survey summary { cursor: pointer; padding: 1rem 0; font-weight: bold; color: var(--blue); }
+    .survey form { padding-bottom: 1.25rem; animation: rise .4s var(--ease); }
+    .survey fieldset { border: 0; padding: 0; margin: 0 0 1.25rem; }
+    .survey legend { font-weight: 600; margin-bottom: .6rem; }
+    .options { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+    .options input { position: absolute; opacity: 0; }
+    .options label { position: relative; }
+    .options span { display: grid; place-items: center; height: 100%; text-align: center; padding: 10px; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; font-size: .92rem; transition: all .2s; }
+    .options span:hover { border-color: var(--blue); }
+    .options input:checked + span { background: var(--blue); border-color: var(--blue); color: #fff; }
+    .options input:focus-visible + span { outline: 3px solid rgba(0, 123, 255, .35); outline-offset: 2px; }
+
+    .whatif { display: grid; grid-template-columns: 1.4fr 1fr; gap: 2rem; align-items: center; margin-top: 1.5rem; }
+    .slider { display: grid; grid-template-columns: 70px 1fr 48px auto; gap: 12px; align-items: center; margin-bottom: 14px; }
+    .slider output { text-align: right; font-weight: bold; color: var(--blue); font-variant-numeric: tabular-nums; }
+    .slider .rate { font-size: .85rem; color: var(--muted); white-space: nowrap; }
+    .slider .rate input { width: 62px; padding: 5px; }
+    .compare td { font-variant-numeric: tabular-nums; }
+    .compare td:last-child { color: var(--blue); font-weight: bold; }
+    input[type=range] { appearance: none; width: 100%; height: 6px; border-radius: 99px; background: linear-gradient(90deg, var(--blue) var(--fill, 0%), #e9ecef var(--fill, 0%)); }
+    input[type=range]::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; border-radius: 50%; background: #fff; border: 3px solid var(--blue); box-shadow: 0 2px 5px rgba(0,0,0,.2); cursor: grab; transition: transform .15s; }
+    input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.15); }
+    input[type=range]::-moz-range-thumb { width: 15px; height: 15px; border-radius: 50%; background: #fff; border: 3px solid var(--blue); cursor: grab; }
+    .sim-controls { display: flex; flex-wrap: wrap; gap: 1rem 2.5rem; margin: 1rem 0; }
+    .sim-controls label { display: grid; grid-template-columns: auto 160px 70px; gap: 12px; align-items: center; }
+    .sim-controls output { font-weight: bold; color: var(--blue); }
+    .sim-controls input[type=range] { background: #dbeafe; }
+
+    .bank-filter, .search-form { display: flex; gap: 8px; margin-bottom: 1rem; }
+    .bank-filter select { flex: 1; }
+    .search-form input { flex: 1; }
+    .bank-row { padding: 10px 0; border-bottom: 1px solid #eee; font-size: .92rem; animation: rise .4s var(--ease); }
+    .bank-row strong { display: block; color: var(--blue); }
+    .search-results { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 1rem; }
+    .result { border: 1px solid var(--line); border-radius: 8px; padding: 1rem; animation: rise .4s var(--ease); }
+    .result h4 { margin: .6rem 0 0; }
 
     @media (max-width: 992px) {
         .product-container { grid-template-columns: 1fr; }
+        .whatif { grid-template-columns: 1fr; }
+        .slider { grid-template-columns: 64px 1fr 44px; }
+        .slider .rate { grid-column: 2 / -1; }
+        .report-section { padding: 1.25rem; }
+        .sim-controls label { grid-template-columns: 90px 1fr 64px; width: 100%; }
+        .search-form { flex-wrap: wrap; }
     }
 </style>
-{% endblock %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+    async function askAI(prompt) {
+        modal.open('AI 분석 중...', '답변을 기다리고 있습니다.', true);
+        try {
+            modal.set('AI 분석 결과', (await requestJSON('/api/ask_clova_for_report', { prompt })).reply);
+        } catch (error) {
+            modal.set('AI 분석', error.message);
+        }
+    }
+    loadComment(document.getElementById('portfolioComment'), { type: 'portfolio' });
+
+    // 1. 맞춤형 자산 배분 포트폴리오 차트
+    const investorProfile = {{ investor_profile | tojson }};
+    const recommendedPortfolioData = investorProfile.portfolio;
+    const currentPortfolioData = investorProfile.current_portfolio;
+    // 같은 자산은 두 그래프와 대시보드에서 같은 색을 쓴다.
+    const COLORS = {
+        '예금': '#007bff', '주식': '#198754', '성장주': '#198754', '가치주': '#198754', '안정배당주': '#198754', '해외주식': '#20c997',
+        '펀드': '#17a2b8', '국내채권': '#17a2b8', '부동산': '#ffc107', '부동산(리츠)': '#ffc107', '대체투자': '#fd7e14',
+        '개인/퇴직연금': '#dc3545', '국민연금(예상)': '#6f42c1',
+    };
+    const colorsOf = (portfolio) => Object.keys(portfolio).map((name) => COLORS[name]);
+
+    new Chart(document.getElementById('currentPortfolioChart'), {
+        type: 'doughnut',
+        data: { labels: Object.keys(currentPortfolioData), datasets: [{ data: Object.values(currentPortfolioData), backgroundColor: colorsOf(currentPortfolioData), hoverOffset: 8 }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
+    });
+
+    const recommendedPortfolioChart = new Chart(document.getElementById('recommendedPortfolioChart'), {
+        type: 'doughnut',
+        data: { labels: Object.keys(recommendedPortfolioData), datasets: [{ data: Object.values(recommendedPortfolioData), backgroundColor: colorsOf(recommendedPortfolioData), hoverOffset: 8 }] },
+        options: { 
+            responsive: true, maintainAspectRatio: false, 
+            plugins: { legend: { position: 'bottom' } },
+            onClick: (event, elements) => {
+                const chart = event.chart;
+                const points = chart.getElementsAtEventForMode(event, 'nearest', { intersect: true }, true);
+                if (points.length) {
+                    const i = points[0].index;
+                    const label = chart.data.labels[i];
+                    const value = chart.data.datasets[0].data[i];
+                    const prompt = `저의 투자성향은 '${investorProfile.name}'입니다. 추천 포트폴리오에서 '${label}' 항목에 ${value}%를 할당한 이유와, 이 자산에 투자할 때의 핵심 전략을 구체적으로 알려주세요.`;
+                    askAI(prompt);
+                }
+            }
+        }
+    });
+
+    // 2. 비중 바꿔 보기
+    const sliders = [...document.querySelectorAll('[data-class]')];
+    const currentAmounts = {{ class_amounts | tojson }};
+    const totalAmount = Object.values(currentAmounts).reduce((a, b) => a + b, 0);
+    const paint = () => sliders.forEach((s) => {
+        s.nextElementSibling.value = `${Math.round(s.exact)}%`;
+        s.style.setProperty('--fill', `${s.exact}%`);
+    });
+    // 하나를 움직이면 나머지를 지금 비율대로 줄이거나 늘려 합계 100%를 지킨다.
+    function balance(moved) {
+        const others = sliders.filter((s) => s !== moved);
+        const sum = others.reduce((a, s) => a + s.exact, 0);
+        moved.exact = Number(moved.value);
+        others.forEach((s) => {
+            s.exact = (100 - moved.exact) * (sum > 0 ? s.exact / sum : 1 / others.length);
+            s.value = s.exact;
+        });
+        paint();
+        updateWhatIf();
+    }
+    const formats = { return: (v) => `연 ${v.toFixed(1)}%`, volatility: (v) => `연 ${v.toFixed(1)}%`, future: (v) => `${won(v)}만원` };
+    const updateWhatIf = debounce(async () => {
+        const message = document.getElementById('whatifError');
+        try {
+            const result = await requestJSON('/api/what_if', {
+                weights: Object.fromEntries(sliders.map((s) => [s.dataset.class, s.exact.toFixed(3)])),
+                returns: Object.fromEntries([...document.querySelectorAll('[data-rate]')].map((i) => [i.dataset.rate, i.value])),
+            });
+            Object.entries(formats).forEach(([key, format]) => {
+                countTo(document.querySelector(`[data-before=${key}]`), result.before[key], format);
+                countTo(document.querySelector(`[data-after=${key}]`), result.after[key], format);
+            });
+            message.textContent = '';
+        } catch (error) { message.textContent = error.message; }
+    }, 180);
+    function resetWeights() {
+        sliders.forEach((s) => { s.exact = currentAmounts[s.dataset.class] / totalAmount * 100; s.value = s.exact; });
+        paint();
+        updateWhatIf();
+    }
+    if (sliders.length) {
+        sliders.forEach((s) => s.addEventListener('input', () => balance(s)));
+        document.querySelectorAll('[data-rate]').forEach((i) => i.addEventListener('input', updateWhatIf));
+        document.getElementById('resetWeights').onclick = resetWeights;
+        resetWeights();
+    }
+
+    // 3. 금융상품
+    document.querySelectorAll('.ask-products').forEach((button) => button.addEventListener('click', () => {
+        const names = [...button.parentElement.querySelectorAll('h4')].map((h) => h.innerText).join(', ');
+        askAI(`저의 투자성향은 '${investorProfile.name}'입니다. ${names || '예금과 채권'}의 특징과 장단점, 투자할 때 주의할 점을 비교해서 설명해주세요.`);
+    }));
+    const pricesReady = requestJSON('/api/product_prices').catch(() => ({}));
+    async function fillPrices(root) {
+        const prices = await pricesReady;
+        root.querySelectorAll('[data-ticker]').forEach((p) => {
+            const quote = prices[p.dataset.ticker];
+            if (!quote) { p.textContent = '시세를 불러오지 못했습니다'; p.classList.add('note'); return; }
+            p.textContent = `${won(quote.price)}원 `;
+            const change = document.createElement('span');
+            change.className = quote.change >= 0 ? 'up' : 'down';
+            change.textContent = `${quote.change >= 0 ? '▲' : '▼'} ${Math.abs(quote.change).toFixed(2)}%`;
+            p.append(change);
+            p.title = `${quote.date} 기준, 야후 파이낸스`;
+        });
+    }
+    fillPrices(document);
+
+    const element = (tag, className, text) => Object.assign(document.createElement(tag), { className, textContent: text });
+    const searchForm = document.getElementById('productSearch');
+    async function searchProducts() {
+        const box = document.getElementById('searchResults');
+        try {
+            const found = await requestJSON(`/api/products?${new URLSearchParams(new FormData(searchForm))}`);
+            box.replaceChildren(...found.map((p) => {
+                const card = element('article', 'result', '');
+                const price = element('p', 'price', '시세 확인 중');
+                card.append(element('span', 'category-badge', `${p.type} · ${p.risk}`), element('h4', '', p.name));
+                if (p.ticker) { price.dataset.ticker = p.ticker; card.append(price); }
+                card.append(element('p', 'summary', p.desc));
+                return card;
+            }));
+            if (!found.length) box.append(element('p', 'note', '조건에 맞는 상품 예시가 없습니다. 조건을 넓혀 보세요.'));
+            fillPrices(box);
+        } catch (error) { box.replaceChildren(element('p', 'note', error.message)); }
+    }
+    searchForm.addEventListener('input', debounce(searchProducts, 200));
+    searchForm.addEventListener('submit', (e) => { e.preventDefault(); searchProducts(); });
+    searchProducts();
+
+    const bankKind = document.getElementById('bankKind'), bankMonths = document.getElementById('bankMonths');
+    async function loadBank() {
+        const list = document.getElementById('bankList');
+        list.replaceChildren(element('p', 'skeleton', '금리를 불러오는 중'));
+        try {
+            const result = await requestJSON(`/api/bank_products?kind=${bankKind.value}&months=${bankMonths.value}`);
+            if (!result.configured) list.replaceChildren(element('p', 'summary', '금융감독원 인증키(FINLIFE_API_KEY)를 넣으면 은행별 최신 금리를 높은 순서로 보여 줍니다. 지금은 아래 사이트에서 바로 비교할 수 있습니다.'));
+            else if (!result.available) list.replaceChildren(element('p', 'summary', '금리를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.'));
+            else if (!result.products.length) list.replaceChildren(element('p', 'summary', '이 기간의 상품이 없습니다.'));
+            else list.replaceChildren(...result.products.map((p) => {
+                const row = element('div', 'bank-row', '');
+                row.append(element('span', '', `${p.bank} ${p.name}`), element('strong', '', `최고 ${p.top_rate}% (기본 ${p.rate}%)`));
+                return row;
+            }));
+        } catch (error) { list.replaceChildren(element('p', 'summary', error.message)); }
+    }
+    bankKind.onchange = bankMonths.onchange = loadBank;
+    loadBank();
+
+    // 4. 미래 자산 시뮬레이션 차트
+    let simData = {{ simulation_data | tojson }};
+    // 그래프는 5년 간격이므로 그 사이의 해는 두 점 사이에 표시한다.
+    const makeAnnotations = () => Object.fromEntries(simData.events
+        .filter((event) => event.year / simData.step <= simData.labels.length - 1)
+        .map((event) => [`line${event.year}`, {
+            type: 'line', xMin: event.year / simData.step, xMax: event.year / simData.step,
+            borderColor: 'rgba(220, 53, 69, 0.7)', borderWidth: 2, borderDash: [6, 6],
+            label: { content: `${event.label} (${event.age}세)`, display: true, position: 'start', backgroundColor: 'rgba(220, 53, 69, 0.7)', font: { weight: 'bold' } },
+        }]));
+
+    const simulationChart = new Chart(document.getElementById('simulationChart'), {
+        type: 'line',
+        data: {
+            labels: simData.labels,
+            datasets: [{
+                label: '예상 순자산 (만원)',
+                data: simData.assets,
+                borderColor: '#28a745',
+                backgroundColor: 'rgba(40, 167, 69, 0.1)',
+                fill: false,
+                tension: 0.2,
+                pointHoverRadius: 7
+            }, {
+                label: '수익률 2%p 높을 때', data: simData.high, borderColor: 'transparent', backgroundColor: 'rgba(40, 167, 69, 0.13)', pointRadius: 0, tension: 0.2, fill: '+1'
+            }, {
+                label: '수익률 2%p 낮을 때', data: simData.low, borderColor: 'transparent', backgroundColor: 'rgba(40, 167, 69, 0.13)', pointRadius: 0, tension: 0.2
+            }]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            scales: { y: { beginAtZero: true, ticks: { callback: value => (value/10000).toFixed(1) + '억원' } } },
+            interaction: { mode: 'index', intersect: false },
+            plugins: { annotation: { annotations: makeAnnotations() }, tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${won(c.raw)}만원` } } },
+            onClick: (event, elements) => {
+                const chart = event.chart;
+                const points = chart.getElementsAtEventForMode(event, 'nearest', { intersect: true }, true);
+                if (points.length) {
+                    const i = points[0].index;
+                    const ageLabel = chart.data.labels[i];
+                    const assetValue = chart.data.datasets[0].data[i];
+                    const prompt = `현재 저의 나이는 {{ g.user.profile.age }}세이고 투자성향은 '${investorProfile.name}'입니다. 미래 자산 시뮬레이션 결과, ${ageLabel}에 예상 자산이 ${assetValue.toLocaleString()}만원이 될 것으로 보입니다. 이 시기에 가장 추천하는 자산 관리 전략은 무엇인가요? 사회초년생, 중장년, 은퇴 준비 등 생애주기적 관점을 고려하여 구체적으로 설명해주세요.`;
+                    askAI(prompt);
+                }
+            }
+        }
+    });
+
+    const shiftInput = document.getElementById('simShift'), inflationInput = document.getElementById('simInflation');
+    const updateSimulation = debounce(async () => {
+        try {
+            simData = await requestJSON(`/api/simulation?shift=${shiftInput.value}&inflation=${inflationInput.value}`);
+        } catch { return; }
+        [simData.assets, simData.high, simData.low].forEach((data, i) => { simulationChart.data.datasets[i].data = data; });
+        simulationChart.update();
+        document.getElementById('simShiftText').value = `연 ${simData.expected_return}%`;
+    }, 200);
+    [shiftInput, inflationInput].forEach((i) => i.addEventListener('input', () => {
+        document.getElementById('simInflationText').value = `${inflationInput.value}%`;
+        updateSimulation();
+    }));
+</script>
+{% endblock %}

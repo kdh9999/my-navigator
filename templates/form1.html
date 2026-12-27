@@ -1,41 +1,25 @@
-<!DOCTYPE html>
-<html lang="ko">
-<head>
-    <meta charset="UTF-8">
-    <title>MY-Navigator - 기본 정보 입력</title>
-    <style>
-        body { font-family: sans-serif; margin: 2em; }
-        form { max-width: 500px; margin: auto; }
-        label, input { display: block; width: 100%; margin-bottom: 10px; }
-        input { padding: 8px; box-sizing: border-box; }
-        button { padding: 10px 15px; background-color: #007bff; color: white; border: none; cursor: pointer; }
-    </style>
-</head>
-<body>
-    <h1>기본 정보 입력</h1>
-    <p>AI 자산 분석을 위해 기본 정보를 입력해주세요.</p>
-    
-    {% for message in get_flashed_messages() %}<p>{{ message }}</p>{% endfor %}
-    <form method="post">
-        <label for="username">이름:</label>
-        <input type="text" id="username" name="username" value="{{ g.user.username }}" required>
+{% extends 'base.html' %}
+{% block title %}기본 정보 입력{% endblock %}
+{% block container_class %}narrow{% endblock %}
 
-        <label for="age">나이 (세):</label>
-        <input type="number" id="age" name="age" min="1" max="120" value="{{ profile.age or '' }}" required>
+{% macro field(name, label, value, hint='', required=false, min=0, max='') %}
+<label class="field"><span>{{ label }}</span>
+    <input type="number" name="{{ name }}" min="{{ min }}" {% if max %}max="{{ max }}"{% endif %} step="any" value="{{ value if value is not none else '' }}" {% if required %}required{% endif %}>
+    {% if hint %}<small>{{ hint }}</small>{% endif %}
+</label>
+{% endmacro %}
 
-        <label for="annual_earn">현재 연수익 (만원):</label>
-        <input type="number" id="annual_earn" name="annual_earn" min="0" value="{{ profile.annual_earn if profile.annual_earn is not none }}" required>
-        
-        <label for="career_years">현재 직장 경력 (년):</label>
-        <input type="number" id="career_years" name="career_years" min="0" value="{{ profile.career_years if profile.career_years is not none }}" required>
-        
-        <label for="job_average">현재 직업의 평균 연봉 (만원, 선택 사항):</label>
-        <input type="number" id="job_average" name="job_average" min="0" value="{{ profile.job_average or '' }}">
-
-        <label for="household_size">가구원 수 (본인 포함, 선택 사항):</label>
-        <input type="number" id="household_size" name="household_size" min="1" value="{{ profile.household_size or '' }}">
-        
-        <button type="submit">다음 단계 (자산 정보 입력)</button>
-    </form>
-</body>
-</html>
+{% block content %}
+<form method="post" class="reveal">
+    <h2>기본 정보 입력</h2>
+    <p class="note">1 / 2 단계 · 금액은 만원 단위로 입력합니다.</p>
+    <div class="progress" style="margin-bottom:1.5rem"><i data-width="50"></i></div>
+    {{ field('age', '나이 (세)', profile.age, required=true, min=1, max=120) }}
+    {{ field('annual_earn', '현재 연수익 (세전, 만원)', profile.annual_earn, required=true) }}
+    {{ field('net_monthly_income', '월 실수령액 (만원, 선택 사항)', profile.net_monthly_income, '비워 두면 연수익을 12로 나눠 계산합니다. 세금과 보험료를 뺀 금액을 넣으면 저축액이 더 정확해집니다.') }}
+    {{ field('career_years', '직장 경력 (년)', profile.career_years, required=true) }}
+    {{ field('job_average', '현재 직업의 평균 연봉 (만원, 선택 사항)', profile.job_average or none) }}
+    {{ field('household_size', '가구원 수 (본인 포함, 선택 사항)', profile.household_size, min=1) }}
+    <button type="submit" class="btn-primary">다음 단계 (자산 정보 입력)</button>
+</form>
+{% endblock %}

@@ -4,13 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>MY-Navigator: AI 금융 에이전트 프로젝트 </title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='vendor/tailwind.css') }}">
+    <script src="{{ url_for('static', filename='vendor/chart.umd.js') }}"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
-    <!-- Chosen Palette: Professional Blue & Neutral Gray -->
-    <!-- Application Structure Plan: The application is designed as a single-page narrative journey for the judges. It starts with a high-level summary (The Vision), then delves into the core problem and solution (The Opportunity). It proceeds to the technical deep-dive (Architecture & Technology), showcases the user experience (User Journey), and concludes with the project's strategic value and future potential (Strategic Value). This thematic, top-down structure allows judges to grasp the big picture first and then explore details as needed. Navigation is handled by a sticky top bar, allowing quick access to any section. Interactivity is focused on revealing details on demand (e.g., clicking on architecture components) to keep the initial view clean and focused. -->
-    <!-- Visualization & Content Choices: Report Info -> Goal -> Viz/Presentation Method -> Interaction -> Justification. 1. Key Metrics -> Inform -> Dynamic Stat Cards (HTML/CSS) -> Hover for subtle animation -> Provides a quick, high-impact overview. 2. System Architecture -> Organize/Inform -> Interactive Diagram (HTML/CSS Grid) -> Click to show details -> Simplifies a complex diagram, making it digestible. 3. Data Flow -> Organize/Change -> Process Flow Diagram (HTML/CSS Flexbox) -> Hover to highlight path -> Visually explains the data journey from collection to insight. 4. User Journey -> Change/Organize -> Tabbed Interface (JS) -> Click to switch between phases -> Simulates the actual user experience in a compact format. 5. AI Core -> Inform/Compare -> Side-by-side text blocks -> Static -> Clearly contrasts the 'before' (generic LLM) and 'after' (fine-tuned AI). All charts are implemented using Chart.js on canvas, strictly avoiding SVG/Mermaid. -->
-    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
     <style>
         body {
             font-family: 'Inter', 'Noto Sans KR', sans-serif;
@@ -176,7 +173,7 @@
                 </div>
                 <div class="bg-white p-8 rounded-lg shadow-lg">
                     <h3 class="text-2xl font-semibold text-blue-600 mb-3">실현 가능성 및 미래 비전</h3>
-                    <p class="text-slate-600">단순 아이디어를 넘어, 완전한 소스 코드와 배포된 AI 모델을 갖춘 작동 가능한 프로토타입입니다. 향후 실시간 데이터 연동, 금융 상품 연계, AI 기능 확장(세금, 은퇴 설계)을 통해 지속 성장 가능한 플랫폼입니다.</p>
+                    <p class="text-slate-600">단순 아이디어를 넘어, 완전한 소스 코드와 배포된 AI 모델을 갖춘 작동 가능한 프로토타입입니다. 향후 과제로 두었던 실시간 데이터 연동, 금융 상품 연계, 세금·은퇴 설계를 2026년 12월에 구현했습니다.</p>
                 </div>
             </div>
         </section>
@@ -246,7 +243,8 @@
                 title: 'Phase 3: 대화형 금융 어드바이저',
                 description: '단순 질의응답을 넘어, 특화된 금융 AI 코어와 상호작용하는 대화형 인터페이스입니다. 사용자는 리포트 내용에 대해 궁금한 점을 자연어로 질문하고, 시장 상황에 따른 즉각적인 조언을 얻을 수 있습니다.',
                 example: `
-                    <div class="bg-slate-100 p-4 rounded-md mt-4">
+                    <p class="text-xs text-slate-500 mt-4">대화 예시(가상 수치)</p>
+                    <div class="bg-slate-100 p-4 rounded-md mt-1">
                         <p class="font-mono text-sm"><strong class="text-blue-600">USER:</strong> "리포트에서 추천해준 채권형 펀드 비중을 늘리면 기대 수익률이 어떻게 변하나요?"</p>
                         <p class="font-mono text-sm mt-2"><strong class="text-green-600">AI:</strong> "좋은 질문입니다. 채권형 펀드 비중을 10% 늘릴 경우, 포트폴리오의 변동성은 약 15% 감소하지만 장기 기대 수익률은 8.5%에서 7.2%로 조정될 것으로 예상됩니다. 안정성을 우선하신다면 훌륭한 선택입니다."</p>
                     </div>
@@ -269,7 +267,7 @@
 
             let chartHtml = '';
             if (content.chart) {
-                chartHtml = `<div class="chart-container relative mx-auto h-64 md:h-80 max-w-lg"><canvas id="tabChart"></canvas></div>`;
+                chartHtml = `<div class="chart-container relative mx-auto h-64 md:h-80 max-w-lg"><canvas id="tabChart"></canvas><p class="text-xs text-slate-500 text-center">예시 데이터입니다</p></div>`;
             }
             
             container.innerHTML = `

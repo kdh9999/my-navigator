@@ -1,0 +1,116 @@
+{% extends 'base.html' %}
+{% block title %}카드·은행 내역 불러오기{% endblock %}
+
+{% block content %}
+<h1>카드·은행 내역으로 지출 채우기</h1>
+<p>카드사나 은행에서 내려받은 거래 내역(CSV, XLSX)을 올리면 가맹점 이름으로 항목을 나누고 월평균 지출을 계산합니다. 파일과 거래 내역은 저장하지 않고, 마지막에 고른 항목별 금액만 저장합니다.</p>
+
+<label class="drop reveal" id="drop">
+    <input type="file" id="file" accept=".csv,.xlsx">
+    <strong>파일을 끌어다 놓거나 눌러서 고르세요</strong>
+    <span class="note">날짜, 가맹점(내용), 금액 열이 있는 내역 · 최대 5MB</span>
+</label>
+<p class="error-msg" id="error" role="alert"></p>
+
+<div id="result" hidden>
+    <p class="recommendation" id="summary"></p>
+    <div class="import-grid">
+        <section class="card">
+            <h2>가맹점별 분류</h2>
+            <p class="note">분류가 다르면 바꿔 주세요. 카드 대금 이체처럼 지출이 아닌 줄은 '제외'를 고르세요.</p>
+            <div class="table-scroll"><table><thead><tr><th>가맹점</th><th>건수</th><th>합계(원)</th><th>항목</th></tr></thead><tbody id="rows"></tbody></table></div>
+        </section>
+        <form class="card totals" method="post" action="{{ url_for('apply_import') }}">
+            <h2>월평균 지출</h2>
+            <ul id="totals"></ul>
+            <button type="submit" class="btn-primary">내 지출에 반영하기</button>
+            <p class="note" style="text-align:left">파일에 있는 항목은 이 금액으로 바뀌고, 나머지 항목은 그대로 둡니다. 월 고정 지출에 이미 넣은 금액이 겹치지 않는지 확인해 주세요.</p>
+        </form>
+    </div>
+</div>
+
+<style>
+    .drop { display: grid; place-items: center; gap: 6px; text-align: center; padding: 2.5rem 1rem; border: 2px dashed #9ec9f5; border-radius: 8px; background: var(--info); cursor: pointer; margin: 1.5rem 0 1rem; }
+    .drop:hover, .drop.over { border-color: var(--blue); background: #dcf0fd; }
+    .drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+    .drop:focus-within { outline: 3px solid rgba(0, 123, 255, .35); }
+    .import-grid { display: grid; grid-template-columns: 1.7fr 1fr; gap: 1.25rem; margin-top: 1.25rem; align-items: start; animation: rise .5s var(--ease); }
+    .import-grid table select { padding: 6px; }
+    .import-grid td:nth-child(3) { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .totals { position: sticky; top: 80px; }
+    .totals ul { list-style: none; padding: 0; display: grid; gap: .8rem; }
+    .totals li > div:first-child { display: flex; justify-content: space-between; margin-bottom: 5px; }
+    .totals small { color: var(--muted); }
+    @media (max-width: 860px) { .import-grid { grid-template-columns: 1fr; } .import-grid > * { min-width: 0; } .totals { position: static; } }
+</style>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const CATEGORIES = {{ categories | tojson }}, CURRENT = {{ current | tojson }};
+const byId = (id) => document.getElementById(id);
+const make = (tag, text) => Object.assign(document.createElement(tag), { textContent: text ?? '' });
+let data = null;
+
+function drawTotals() {
+    const sums = {};
+    data.items.forEach((i) => { if (i.category) sums[i.category] = (sums[i.category] || 0) + i.total; });
+    const rows = CATEGORIES.map(([id, name]) => [id, name, Math.round((sums[id] || 0) / data.months.length / 10000)]).filter((r) => r[2] > 0).sort((a, b) => b[2] - a[2]);
+    const max = Math.max(1, ...rows.map((r) => r[2]));
+    byId('totals').replaceChildren(...rows.map(([id, name, amount]) => {
+        const li = make('li'), head = make('div'), bar = make('div'), fill = make('i');
+        const label = make('span', name);
+        label.append(' ', make('small', `지금 ${won(CURRENT[id] || 0)}`));
+        head.append(label, make('strong', `${won(amount)}만원`));
+        bar.className = 'progress';
+        bar.append(fill);
+        requestAnimationFrame(() => { fill.style.width = `${amount / max * 100}%`; });
+        const input = Object.assign(make('input'), { type: 'hidden', name: `expense_${id}`, value: amount });
+        li.append(head, bar, input);
+        return li;
+    }));
+}
+
+function drawRows() {
+    byId('rows').replaceChildren(...data.items.map((item) => {
+        const tr = make('tr'), pick = make('select'), cell = make('td');
+        pick.setAttribute('aria-label', `${item.name} 항목`);
+        CATEGORIES.forEach(([id, name]) => pick.add(new Option(name, id)));
+        pick.add(new Option('제외', ''));
+        pick.value = item.category;
+        pick.onchange = () => { item.category = pick.value; drawTotals(); };
+        cell.append(pick);
+        tr.append(make('td', item.name), make('td', item.count), make('td', won(item.total)), cell);
+        return tr;
+    }));
+}
+
+async function upload(file) {
+    if (!file) return;
+    byId('error').textContent = '';
+    byId('drop').querySelector('strong').textContent = `${file.name} 읽는 중...`;
+    const form = new FormData();
+    form.append('file', file);
+    try {
+        data = await requestJSON('/api/import', form);
+        const { months } = data;
+        byId('summary').textContent = `${months[0]}${months.length > 1 ? ` ~ ${months.at(-1)}` : ''} ${months.length}개월 동안의 거래 ${won(data.count)}건을 읽었습니다. 합계를 ${months.length}로 나눠 월평균을 구합니다. 첫 달과 마지막 달이 한 달을 다 채우지 못했다면 실제보다 적게 나올 수 있습니다.`;
+        drawRows();
+        drawTotals();
+        byId('result').hidden = false;
+        byId('drop').querySelector('strong').textContent = `${file.name} · 다른 파일 고르기`;
+    } catch (error) {
+        byId('result').hidden = true;
+        byId('error').textContent = error.message;
+        byId('drop').querySelector('strong').textContent = '파일을 끌어다 놓거나 눌러서 고르세요';
+    }
+    byId('file').value = '';
+}
+byId('file').onchange = (e) => upload(e.target.files[0]);
+['dragover', 'dragleave', 'drop'].forEach((name) => byId('drop').addEventListener(name, (e) => {
+    e.preventDefault();
+    byId('drop').classList.toggle('over', name === 'dragover');
+    if (name === 'drop') upload(e.dataTransfer.files[0]);
+}));
+</script>
+{% endblock %}

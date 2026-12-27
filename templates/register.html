@@ -1,15 +1,13 @@
 {% extends 'base.html' %}
-
 {% block title %}회원가입{% endblock %}
+{% block container_class %}narrow{% endblock %}
 
 {% block content %}
-    <form method="post">
-        <h2>회원가입</h2>
-        <label for="username">사용자 이름:</label>
-        <input type="text" id="username" name="username" required>
-        <label for="password">비밀번호:</label>
-        <input type="password" id="password" name="password" required>
-        <button type="submit" class="btn-register">가입하기</button>
-        <p><a href="{{ url_for('login') }}">이미 계정이 있으신가요? 로그인</a></p>
-    </form>
+<form method="post" class="reveal">
+    <h2>회원가입</h2>
+    <label class="field"><span>사용자 이름</span><input type="text" name="username" maxlength="80" autocomplete="username" required></label>
+    <label class="field"><span>비밀번호</span><input type="password" name="password" autocomplete="new-password" required></label>
+    <button type="submit" class="btn-register">가입하기</button>
+    <p><a href="{{ url_for('login') }}">이미 계정이 있으신가요? 로그인</a></p>
+</form>
 {% endblock %}

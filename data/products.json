@@ -1,0 +1,15 @@
+[
+  {"name": "KODEX 200", "ticker": "069500.KS", "type": "주식 ETF", "asset_class": "국내주식", "horizon": "장기", "risk": "고위험", "tags": ["국내", "지수"], "desc": "코스피 대형주 200개로 만든 코스피200 지수를 따라갑니다."},
+  {"name": "PLUS 고배당주", "ticker": "161510.KS", "type": "주식 ETF", "asset_class": "국내주식", "horizon": "장기", "risk": "고위험", "tags": ["국내", "배당"], "desc": "배당을 많이 주는 국내 기업에 나눠 투자합니다."},
+  {"name": "TIGER 반도체TOP10", "ticker": "396500.KS", "type": "주식 ETF", "asset_class": "국내주식", "horizon": "장기", "risk": "고위험", "tags": ["국내", "IT", "반도체"], "desc": "국내 반도체 기업 10곳에 투자합니다. 한 업종에 몰려 있어 변동이 큽니다."},
+  {"name": "TIGER 미국S&P500", "ticker": "360750.KS", "type": "해외주식 ETF", "asset_class": "해외주식", "horizon": "장기", "risk": "고위험", "tags": ["미국", "지수"], "desc": "미국 대형주 500개로 만든 S&P500 지수를 따라갑니다. 환율의 영향을 받습니다."},
+  {"name": "TIGER 미국나스닥100", "ticker": "133690.KS", "type": "해외주식 ETF", "asset_class": "해외주식", "horizon": "장기", "risk": "고위험", "tags": ["미국", "IT", "지수"], "desc": "나스닥에 상장한 비금융 대형주 100개에 투자합니다. 기술주 비중이 높습니다."},
+  {"name": "TIGER 미국배당다우존스", "ticker": "458730.KS", "type": "해외주식 ETF", "asset_class": "해외주식", "horizon": "장기", "risk": "고위험", "tags": ["미국", "배당"], "desc": "배당을 꾸준히 늘려 온 미국 기업에 투자합니다."},
+  {"name": "KODEX 국고채3년", "ticker": "114260.KS", "type": "채권 ETF", "asset_class": "국내채권", "horizon": "중기", "risk": "저위험", "tags": ["국내", "채권", "국채"], "desc": "만기 3년 안팎의 대한민국 국채에 투자합니다. 금리가 오르면 가격이 내려갑니다."},
+  {"name": "KODEX 단기채권", "ticker": "153130.KS", "type": "채권 ETF", "asset_class": "국내채권", "horizon": "단기", "risk": "저위험", "tags": ["국내", "채권"], "desc": "만기가 짧은 채권에 투자해 가격 변동이 작습니다."},
+  {"name": "맥쿼리인프라", "ticker": "088980.KS", "type": "인프라 펀드", "asset_class": "부동산", "horizon": "장기", "risk": "중위험", "tags": ["국내", "배당", "인프라"], "desc": "도로, 항만 같은 국내 사회기반시설에 투자하는 상장 펀드입니다."},
+  {"name": "TIGER 리츠부동산인프라", "ticker": "329200.KS", "type": "리츠 ETF", "asset_class": "부동산", "horizon": "중기", "risk": "중위험", "tags": ["국내", "배당", "리츠"], "desc": "국내 상장 리츠와 인프라 펀드에 나눠 투자합니다."},
+  {"name": "ACE KRX금현물", "ticker": "411060.KS", "type": "금 ETF", "asset_class": "금", "horizon": "중기", "risk": "중위험", "tags": ["금", "원자재"], "desc": "한국거래소 금 현물 가격을 따라갑니다. 이자나 배당은 없습니다."},
+  {"name": "파킹통장", "ticker": null, "type": "예금", "asset_class": "예금", "horizon": "단기", "risk": "저위험", "tags": ["예금", "현금"], "desc": "언제든 꺼낼 수 있는 입출금 통장입니다. 원금과 이자를 합해 은행별로 1억원까지 예금자보호를 받습니다."},
+  {"name": "정기예금·적금", "ticker": null, "type": "예금", "asset_class": "예금", "horizon": "중기", "risk": "저위험", "tags": ["예금", "적금"], "desc": "정한 기간 동안 약속한 금리를 줍니다. 중간에 깨면 금리가 크게 낮아집니다."}
+]
